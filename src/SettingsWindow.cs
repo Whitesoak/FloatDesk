@@ -13,7 +13,7 @@ using Forms = System.Windows.Forms;
 
 namespace FloatDesk
 {
-    internal sealed class SettingsWindow : Window, Forms.IWin32Window
+    internal sealed partial class SettingsWindow : Window, Forms.IWin32Window
     {
         readonly Grid content;
         readonly Action<Appearance> preview;
@@ -32,13 +32,13 @@ namespace FloatDesk
 
         T Get<T>(string name) where T : class { return (T)content.FindName(name); }
 
-        const int DialogWidth = 396, DialogHeight = 586;
+        const int DialogWidth = 396, DialogHeight = 586, HelpHeight = 652;
 
-        public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null)
+        public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null, GameOptions game = null)
         {
             this.desk = desk;
             this.preview = preview;
-            Title = "FloatDesk · 外观设置";
+            Title = "FloatDesk · 设置";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -55,7 +55,9 @@ namespace FloatDesk
             if (initial == null)
             {
                 Title = "FloatDesk · 使用帮助";
+                Height = HelpHeight;
                 Get<TextBlock>("TitleArea").Text = "使用帮助";
+                Get<Border>("Sections").Visibility = Visibility.Collapsed;
                 Get<StackPanel>("Editor").Visibility = Visibility.Collapsed;
                 Get<StackPanel>("HelpBody").Visibility = Visibility.Visible;
                 Get<Button>("Reset").Visibility = Visibility.Collapsed;
@@ -87,9 +89,16 @@ namespace FloatDesk
             swatches = Get<UniformGrid>("Swatches");
             for (int i = 0; i <= colors.Length; i++) AddSwatch(i);
             hex.Click += delegate { Pick(); };
-            Get<Button>("Reset").Click += delegate { Set(new Appearance()); };
+            SetupGame(game ?? new GameOptions());
+            Get<Button>("Reset").Click += delegate {
+                if (Get<RadioButton>("GameTab").IsChecked == true) SetGame(new GameOptions());
+                else Set(new Appearance());
+            };
             Get<Button>("Cancel").Click += delegate { Close(); };
-            Get<Button>("Save").Click += delegate { DialogResult = true; };
+            Get<Button>("Save").Click += delegate {
+                if (gameDraft.Trigger == GameTrigger.Programs) AddTypedProgram();
+                DialogResult = true;
+            };
             scale.ValueChanged += delegate { Update(); };
             transparency.ValueChanged += delegate { Update(); };
             frost.ValueChanged += delegate { Update(); };
@@ -99,7 +108,7 @@ namespace FloatDesk
         public void Locate(Desktop desk)
         {
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
-            double height = Math.Min(DialogHeight,desk.Work.Height/desk.Scale);
+            double height = Math.Min(Height,desk.Work.Height/desk.Scale);
             double width = Math.Min(DialogWidth,desk.Work.Width/desk.Scale);
             int panel = Owner == null ? desk.Px(424) : desk.Px(Owner.Width);
             int x = Math.Max(desk.Work.Left, desk.Work.Right - desk.Px(width) - panel);
@@ -204,7 +213,6 @@ namespace FloatDesk
             for (int i = 0; i < swatches.Children.Count; i++)
                 ((Border)((Button)swatches.Children[i]).Content).BorderBrush = i == selected
                     ? (Brush)content.Resources["Mint"] : Brushes.Transparent;
-            var save = Get<Button>("Save");
             foreach (var box in new[] { widthBox,heightBox,columns,rows })
             {
                 int n;
@@ -212,8 +220,8 @@ namespace FloatDesk
                 {
                     summary.Text = AutomationProperties.GetName(box) + "请输入 " + Minimum(box) + " 到 " + Maximum(box) + " 的整数";
                     summary.Foreground = Brushes.LightSalmon;
-                    save.IsEnabled = false;
-                    save.Opacity = .45;
+                    appearanceValid = false;
+                    ValidateSettings();
                     return;
                 }
             }
@@ -227,9 +235,9 @@ namespace FloatDesk
             summary.Text = String.Format("实际 {0} × {1} px   ·   每页 {2} 个{3}",
                 layout.WidthPx, layout.HeightPx, draft.Columns*draft.Rows, layout.Fitted ? "   ·   已适配屏幕" : "");
             summary.Foreground = (Brush)content.Resources["Mint"];
-            save.IsEnabled = true;
-            save.Opacity = 1;
-            preview(draft);
+            appearanceValid = true;
+            ValidateSettings();
+            if (preview != null) preview(draft);
         }
     }
 }

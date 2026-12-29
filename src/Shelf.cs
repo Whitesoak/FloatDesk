@@ -31,7 +31,7 @@ namespace FloatDesk
         Point down;
         public readonly Grid Host, Face;
         public readonly Glass Glass;
-        public Action Collapse, Configure, Help;
+        public Action Collapse, Configure, Help, ToggleGame;
         public bool Busy { get; private set; }
 
         T Get<T>(string name) where T : class { return (T)Host.FindName(name); }
@@ -46,6 +46,7 @@ namespace FloatDesk
             tiles = Get<UniformGrid>("Tiles");
             Get<Button>("Settings").Click += delegate { Dialog(Configure); };
             Get<Button>("Help").Click += delegate { Dialog(Help); };
+            Get<Button>("GameMode").Click += delegate { if (ToggleGame != null) ToggleGame(); };
             Get<Button>("Minimize").Click += delegate { if (Collapse != null) Collapse(); };
             Get<Button>("Add").Click += delegate { Browse(); };
             Get<Button>("Browse").Click += delegate { Browse(); };
@@ -64,6 +65,22 @@ namespace FloatDesk
             tiles.Columns = data.Style.Columns;
             Glass.Apply(data.Style,null);
             Draw();
+        }
+
+        public void ShowGameMode(bool enabled, bool automatic)
+        {
+            var button = Get<Button>("GameMode");
+            var glyph = Get<Grid>("GameGlyph");
+            button.ToolTip = automatic ? "游戏模式已自动开启，点击本次关闭" :
+                enabled ? "关闭游戏模式" : "开启游戏模式";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button,enabled ? "已开启" : "已关闭");
+            glyph.Opacity = enabled ? 1 : .48;
+            glyph.Effect = enabled ? new System.Windows.Media.Effects.DropShadowEffect {
+                BlurRadius=7, ShadowDepth=0, Color=Color.FromRgb(42,255,215), Opacity=1 } : null;
+            Get<Border>("GameLight").Background = enabled ?
+                new SolidColorBrush(Color.FromArgb(220,8,68,75)) : Brushes.Transparent;
+            if (enabled) button.Foreground = new SolidColorBrush(Color.FromRgb(172,255,235));
+            else button.ClearValue(Button.ForegroundProperty);
         }
 
         public void Dialog(Action show)

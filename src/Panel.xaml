@@ -69,7 +69,10 @@
                     <RowDefinition Height="47"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" Margin="7,0,0,5" VerticalAlignment="Center">
+                <Grid Margin="0,0,0,5">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Viewbox StretchDirection="DownOnly" Margin="6,0,5,0" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Canvas Width="26" Height="26" Margin="0,0,9,0">
                         <Rectangle Canvas.Left="1" Canvas.Top="3" Width="10" Height="10" RadiusX="3" RadiusY="3" Fill="#AEC1FF"/>
                         <Rectangle Canvas.Left="14" Canvas.Top="1" Width="10" Height="10" RadiusX="3" RadiusY="3" Fill="{StaticResource Mint}" RenderTransformOrigin=".5,.5">
@@ -85,18 +88,30 @@
                         </Viewbox>
                     </Border>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,5">
+                </Viewbox>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="Help" Style="{StaticResource Action}" ToolTip="使用帮助" Margin="0,0,4,0">
                         <Grid Width="19" Height="19">
                             <Ellipse Stroke="{DynamicResource Ink}" StrokeThickness="1.5"/>
                             <Path Style="{StaticResource Stroke}" Data="M 6.6,6.7 C 6.6,3.2 12.3,3.1 12.3,6.6 C 12.3,8.9 9.5,8.8 9.5,11 M 9.5,14 L 9.5,14.3"/>
                         </Grid>
                     </Button>
-                    <Button x:Name="Settings" Style="{StaticResource Action}" ToolTip="外观设置" Margin="0,0,6,0">
+                    <Button x:Name="Settings" Style="{StaticResource Action}" ToolTip="设置" Margin="0,0,4,0">
                         <Viewbox Width="19" Height="19">
                             <Path Style="{StaticResource Stroke}" StrokeThickness="1.75"
                                   Data="M 9.8,2 L 14.2,2 14.9,4.6 16.4,5.5 19,4.9 21.2,8.7 19.3,10.7 19.3,13.3 21.2,15.3 19,19.1 16.4,18.5 14.9,19.4 14.2,22 9.8,22 9.1,19.4 7.6,18.5 5,19.1 2.8,15.3 4.7,13.3 4.7,10.7 2.8,8.7 5,4.9 7.6,5.5 9.1,4.6 Z M 15.5,12 A 3.5,3.5 0 1 1 8.5,12 A 3.5,3.5 0 1 1 15.5,12"/>
                         </Viewbox>
+                    </Button>
+                    <Button x:Name="GameMode" Style="{StaticResource Action}" ToolTip="开启游戏模式"
+                            AutomationProperties.Name="游戏模式" Margin="0,0,5,0" Padding="0">
+                        <Border x:Name="GameLight" CornerRadius="10" Width="34" Height="32" Background="Transparent">
+                            <Grid x:Name="GameGlyph" Width="24" Height="20" Opacity=".48">
+                                <Path Style="{StaticResource Stroke}" StrokeThickness="1.65"
+                                      Data="M 8,3.5 C 4,3.5 3.6,6.5 2.5,10.6 L 1.5,15 C .8,18.5 4.2,19.3 6,17 L 8.7,13.8 H 15.3 L 18,17 C 19.8,19.3 23.2,18.5 22.5,15 L 21.5,10.6 C 20.4,6.5 20,3.5 16,3.5 Z M 5.8,8.8 H 10 M 7.9,6.7 V 10.9"/>
+                                <Path Style="{StaticResource Stroke}" StrokeThickness="2.2"
+                                      Data="M 14.8,10 L 14.9,10 M 17.6,7.4 L 17.7,7.4"/>
+                            </Grid>
+                        </Border>
                     </Button>
                     <Button x:Name="Add" Style="{StaticResource Action}" ToolTip="添加应用或文件" Background="{DynamicResource Chip}" Foreground="{DynamicResource Accent}">
                         <Path Style="{StaticResource Stroke}" StrokeThickness="1.85" Data="M 0,8 H 16 M 8,0 V 16"/>
@@ -105,6 +120,7 @@
                         <Path Style="{StaticResource Stroke}" StrokeThickness="1.85" Data="M 0,0 H 16"/>
                     </Button>
                 </StackPanel>
+                </Grid>
                 <Grid Grid.Row="1" x:Name="Empty">
                     <Rectangle RadiusX="15" RadiusY="15" Fill="#08A3C6FE" Stroke="{DynamicResource Hover}" StrokeDashArray="5,4"/>
                     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="6">

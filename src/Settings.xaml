@@ -4,6 +4,66 @@
       TextElement.FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
     <Grid.Resources>
         <SolidColorBrush x:Key="Mint" Color="#93F1DD"/>
+        <Style x:Key="Section" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#BECEE6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Tab" CornerRadius="8" Padding="15,0" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="#15FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="#294955"/>
+                                <Setter Property="Foreground" Value="{StaticResource Mint}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TriggerChoice" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Foreground" Value="#F2F6FF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Area" Padding="12,8" CornerRadius="11" BorderThickness="1"
+                                BorderBrush="#20FFFFFF" Background="#0CFFFFFF">
+                            <DockPanel>
+                                <Grid Width="16" Height="16" Margin="0,0,12,0">
+                                    <Ellipse x:Name="Ring" Stroke="#8D9BB3" StrokeThickness="1.5"/>
+                                    <Ellipse x:Name="Dot" Margin="4"/>
+                                </Grid>
+                                <StackPanel>
+                                    <ContentPresenter TextElement.FontWeight="SemiBold"/>
+                                    <TextBlock Text="{TemplateBinding Tag}" FontSize="12" Foreground="#BCCCE1" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="#18FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="#163FDECA"/>
+                                <Setter TargetName="Area" Property="BorderBrush" Value="#8A93F1DD"/>
+                                <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource Mint}"/>
+                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource Mint}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Mint}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ValueLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Mint}"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -148,7 +208,13 @@
         <Border.Effect><DropShadowEffect BlurRadius="17" Opacity=".39" ShadowDepth="3" Direction="270"/></Border.Effect>
         <DockPanel>
             <Grid DockPanel.Dock="Top" Height="31" Margin="0,0,0,13">
-                <TextBlock x:Name="TitleArea" Background="Transparent" Text="外观设置" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TitleArea" Background="Transparent" Text="设置" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Border x:Name="Sections" Background="#151D2C" HorizontalAlignment="Center" CornerRadius="10" Padding="2">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="AppearanceTab" Style="{StaticResource Section}" Content="外观" IsChecked="True"/>
+                        <RadioButton x:Name="GameTab" Style="{StaticResource Section}" Content="游戏模式"/>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="CloseButton" ToolTip="关闭" HorizontalAlignment="Right" Padding="8" Margin="0,0,-5,0">
                     <Path Data="M 0,0 L 12,12 M 12,0 L 0,12" StrokeThickness="1.6" Stroke="#C2CDE3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Button>
@@ -162,7 +228,7 @@
                 </StackPanel>
             </Grid>
             <Border DockPanel.Dock="Bottom" Height="1" Background="#20FFFFFF" Margin="0,0,0,15"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
             <StackPanel x:Name="Editor">
                 <UniformGrid Columns="2" Rows="2" Margin="-6,0,-6,0">
@@ -194,6 +260,31 @@
                 <Grid><TextBlock Text="磨砂强度"/><TextBlock x:Name="FrostValue" Style="{StaticResource ValueLabel}"/></Grid>
                 <Slider x:Name="Frost" Minimum="0" Maximum="100" TickFrequency="1" Margin="0,2,0,0"/>
             </StackPanel>
+            <StackPanel x:Name="GameEditor" Visibility="Collapsed">
+                <TextBlock FontWeight="SemiBold" Margin="0,0,0,9" Text="游戏模式自动检测"/>
+                <RadioButton x:Name="ManualOnly" Style="{StaticResource TriggerChoice}" Content="不自动开启" Tag="仅通过面板上的手柄或托盘菜单切换。"/>
+                <RadioButton x:Name="OnFullscreen" Style="{StaticResource TriggerChoice}" Content="全屏时开启" Tag="前台窗口进入全屏时开启，退出全屏后恢复。"/>
+                <RadioButton x:Name="OnProgram" Style="{StaticResource TriggerChoice}" Content="指定程序运行时开启" Tag="任一指定程序运行时开启，全部关闭后恢复。"/>
+                <StackPanel x:Name="ProgramEditor" Visibility="Collapsed">
+                    <DockPanel Margin="0,4,0,6">
+                        <Button x:Name="BrowsePrograms" DockPanel.Dock="Right" Content="选择程序…" Padding="10,5" Background="#17FFFFFF" Foreground="{StaticResource Mint}"/>
+                        <TextBlock x:Name="ProgramLabel" VerticalAlignment="Center" FontSize="13"/>
+                    </DockPanel>
+                    <DockPanel>
+                        <Button x:Name="AddProgram" DockPanel.Dock="Right" Content="添加" Padding="12,4" Background="#17FFFFFF" Margin="6,0,0,0"/>
+                        <Border Background="#131B2B" CornerRadius="8" BorderThickness="1" BorderBrush="#46526B" Height="32" Padding="8,0">
+                            <Grid>
+                                <TextBlock x:Name="ProgramHint" Text="输入进程名，如 Game.exe" Foreground="#90A3BF" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox x:Name="ProgramName" Style="{x:Null}" MaxLength="255" Background="Transparent" Foreground="White" CaretBrush="White"
+                                         AutomationProperties.Name="程序文件名" VerticalContentAlignment="Center" BorderThickness="0" FontSize="13"/>
+                            </Grid>
+                        </Border>
+                    </DockPanel>
+                    <StackPanel x:Name="ProgramList" Margin="0,4,0,0"/>
+                </StackPanel>
+                <Border Background="#20FFFFFF" Height="1" Margin="0,10,0,9"/>
+                <TextBlock Style="{StaticResource Detail}" Text="手柄亮起时，右下角悬停失效。单击托盘图标仍可打开面板，再点手柄即可关闭游戏模式。"/>
+            </StackPanel>
             <StackPanel x:Name="HelpBody" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Topic}" Text="展开与收起"/>
                 <TextBlock Style="{StaticResource Detail}" Text="鼠标停在日期下沿或屏幕右下角展开。移出面板、按 Esc 或点 − 收起。"/>
@@ -202,11 +293,13 @@
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>
                 <TextBlock Style="{StaticResource Detail}" Text="拖动图标在本页排序。右键可打开、移到最前或从面板移除，原文件保留。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="网格与翻页"/>
-                <TextBlock Style="{StaticResource Detail}" Text="默认每行 4 个、每列 3 个。鼠标放在面板上，向下滚到下一页，向上滚回上一页。标题旁显示页码。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="默认每行 4 个、每列 3 个。面板内向下滚动翻到下一页，向上滚动翻回。标题旁显示页码。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="尺寸与玻璃效果"/>
-                <TextBlock Style="{StaticResource Detail}" Text="在设置里填写 100% 时的像素宽高，超出屏幕自动适配。点色号或彩色 ＋ 自选颜色。磨砂每次展开时刷新，强度调到 0 可看到实时背景。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="外观里填写 100% 时的像素宽高。点色号或彩色 ＋ 自选颜色。磨砂强度为 0 时显示实时背景。"/>
+                <TextBlock Style="{StaticResource Topic}" Text="游戏模式"/>
+                <TextBlock Style="{StaticResource Detail}" Text="点手柄暂停悬停，单击托盘图标仍可打开面板。可按全屏或指定程序自动开启，再点手柄取消本次触发。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="托盘菜单"/>
-                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标可打开设置、调整悬停时间、暂停唤出、切换神奇效果或退出。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标可打开设置、调整悬停时间、切换游戏模式和神奇效果，或退出。"/>
             </StackPanel>
             </Grid>
             </ScrollViewer>

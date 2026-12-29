@@ -20,6 +20,7 @@ namespace FloatDesk
             File.WriteAllText(path,"<Library><Items/><Delay>300</Delay><Animate>false</Animate></Library>");
             var old = Library.Load(root);
             Check(old.Style.Size == 100 && old.Style.Frost > 0 && !old.Animate && old.Style.Columns==4 && old.Style.Rows==3, "v1.0 defaults");
+            Check(old.Game.Trigger==GameTrigger.Off && old.Game.Programs.Count==0,"old profile keeps hover enabled");
             old.Add(new[] {root});
             old.SetAppearance(new Appearance { Size=125, Transparency=53, Frost=81, Tint="#55AAFF", WidthPx=621, HeightPx=387, Columns=5, Rows=2 });
             var data = Library.Load(root);
@@ -88,9 +89,9 @@ namespace FloatDesk
             Save(Render(grid,396,586,144),"settings");
             var help = new SettingsWindow(null);
             var helpGrid = (Grid)help.Content;
-            helpGrid.Measure(new Size(396,586));
-            helpGrid.Arrange(new Rect(0,0,396,586));
-            Save(Render(helpGrid,396,586,144),"help");
+            helpGrid.Measure(new Size(help.Width,help.Height));
+            helpGrid.Arrange(new Rect(0,0,help.Width,help.Height));
+            Save(Render(helpGrid,(int)help.Width,(int)help.Height,144),"help");
             help.Close();
             var widthBox = (TextBox)grid.FindName("WidthPx");
             Plus(widthBox).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -131,16 +132,23 @@ namespace FloatDesk
             sky.Render(scene);
             shelf.Glass.SetSample(new CroppedBitmap(sky,new Int32Rect(436,120,392,380)));
             shelf.Glass.Apply(initial,null);
-            var combined = new DrawingVisual();
-            using (var dc = combined.RenderOpen())
-            {
-                dc.DrawImage(sky,new Rect(0,0,860,620));
-                dc.DrawImage(Render(grid,396,586,144),new Rect(12,17,396,586));
-                dc.DrawImage(Render(host,424,452,144),new Rect(420,104,424,452));
-            }
-            var result = new RenderTargetBitmap(1290,930,144,144,PixelFormats.Pbgra32);
-            result.Render(combined);
-            Save(result,"appearance");
+            Action<string> saveScene = name => {
+                var combined = new DrawingVisual();
+                using (var dc = combined.RenderOpen())
+                {
+                    dc.DrawImage(sky,new Rect(0,0,860,620));
+                    dc.DrawImage(Render(grid,396,586,144),new Rect(12,17,396,586));
+                    dc.DrawImage(Render(host,424,452,144),new Rect(420,104,424,452));
+                }
+                var result = new RenderTargetBitmap(1290,930,144,144,PixelFormats.Pbgra32);
+                result.Render(combined);
+                Save(result,name);
+            };
+            saveScene("appearance");
+            GameEditor(settings);
+            shelf.ShowGameMode(true,true);
+            saveScene("game");
+            shelf.ShowGameMode(false,false);
             settings.Close();
             shelf.Glass.Clear();
             shelf.Glass.Apply(initial,null);
@@ -182,6 +190,9 @@ namespace FloatDesk
                     ((Slider)grid.FindName("Frost")).Value = 31;
                     ((Slider)grid.FindName("Transparency")).Value = 52;
                     ((Button)((UniformGrid)grid.FindName("Swatches")).Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    ((RadioButton)grid.FindName("GameTab")).IsChecked = true;
+                    ((RadioButton)grid.FindName("OnProgram")).IsChecked = true;
+                    ((TextBox)grid.FindName("ProgramName")).Text = "FloatDeskMissing_3abcf";
                     window.Observe(new Pixel(0,0));
                     Box bounds;
                     Desktop.GetWindowRect(new WindowInteropHelper(window).Handle,out bounds);
@@ -192,12 +203,15 @@ namespace FloatDesk
                 };
                 timer.Start();
                 Press(host,"Settings");
+                Check(library.Game.Trigger == (save ? GameTrigger.Programs : GameTrigger.Off) &&
+                    library.Game.Programs.Count == (save ? 1 : 0),save ? "save game options" : "cancel game options");
                 Check(changed && library.Style.Size == (save ? 125 : 100) &&
                     ((UniformGrid)host.FindName("Tiles")).Rows==(save ? 2 : 3) &&
                     Math.Abs(window.Width-(save ? 640/desk.Scale+32 : 424))<.9,
                     save ? "live resize and save" : "live resize and cancel");
             }
             var persisted = Library.Load(Path.Combine(folder,"profile"));
+            Check(persisted.Game.Programs.Single()=="FloatDeskMissing_3abcf.exe","program saved directly from input");
             Check(persisted.Style.Frost == 31 && persisted.Style.Transparency == 52 && persisted.Style.Tint == "#005D61" &&
                 persisted.Style.Columns==5 && persisted.Style.Rows==2 && persisted.Style.WidthPx==512 && persisted.Style.HeightPx==360,
                 "saved changes reloaded");

@@ -27,6 +27,11 @@ namespace FloatDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--game-probe")
+            {
+                Console.ReadLine();
+                return 0;
+            }
             if (args.Length == 1 && args[0] == "--link-probe")
             {
                 File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "probe.ok"), "ok");
@@ -40,6 +45,7 @@ namespace FloatDesk
                 CheckGeometry();
                 Storage();
                 StyleStorage();
+                GameDetection();
                 var library = Library.Load(Path.Combine(folder, "profile"));
                 if (args.Contains("--desktop")) Smoke(library);
                 else Panels(library, args.Contains("--preview"));
@@ -306,6 +312,7 @@ namespace FloatDesk
             if (!window.IsVisible) { window.Expand(desk, cursor, true); Pump(460); }
             Picker(window);
             window.Close();
+            GameDesktop(desk,cursor,away);
             LinkLaunch(library);
         }
 

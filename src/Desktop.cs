@@ -58,6 +58,46 @@ namespace FloatDesk
             return p.X >= Work.Right - Px(w - 9) && p.Y >= Work.Bottom - Px(h - 9);
         }
 
+        internal static bool Covers(Box client, Box monitor)
+        {
+            return client.Left <= monitor.Left + 1 && client.Top <= monitor.Top + 1 &&
+                client.Right >= monitor.Right - 1 && client.Bottom >= monitor.Bottom - 1;
+        }
+
+        // Compare the client area with the entire monitor. Window frames on
+        // maximized applications may extend past the work area.
+        internal static bool? ForegroundFullscreen()
+        {
+            IntPtr window = GetForegroundWindow();
+            if (window == IntPtr.Zero) return null;
+            uint process;
+            GetWindowThreadProcessId(window,out process);
+            if (process == GetCurrentProcessId()) return null;
+            return FullscreenWindow(window);
+        }
+
+        internal static bool FullscreenWindow(IntPtr window)
+        {
+            if (!IsWindowVisible(window) || IsIconic(window) || window == GetShellWindow()) return false;
+            var name = new StringBuilder(64);
+            GetClassName(window,name,name.Capacity);
+            switch (name.ToString())
+            {
+                case "Progman": case "WorkerW": case "Shell_TrayWnd":
+                case "Shell_SecondaryTrayWnd": return false;
+            }
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            var origin = new Pixel(0,0);
+            Box client;
+            if (!GetMonitorInfo(MonitorFromWindow(window,0),ref info) ||
+                !GetClientRect(window,out client) || !ClientToScreen(window,ref origin)) return false;
+            client.Left += origin.X;
+            client.Right += origin.X;
+            client.Top += origin.Y;
+            client.Bottom += origin.Y;
+            return Covers(client,info.Bounds);
+        }
+
         public static Desktop At(Pixel p)
         {
             IntPtr monitor = MonitorFromPoint(p, 2);
@@ -135,6 +175,13 @@ namespace FloatDesk
             [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
         [DllImport("user32.dll")] internal static extern bool GetCursorPos(out Pixel point);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out Box rect);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd,ref Pixel pt);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
         [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr hwnd, out Box rect);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Pixel pt, int flags);

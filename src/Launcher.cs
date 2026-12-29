@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -27,10 +27,12 @@ namespace FloatDesk
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Forms.NotifyIcon tray;
+        readonly GameMode game = new GameMode();
+        readonly Forms.ToolStripMenuItem gameItem = new Forms.ToolStripMenuItem("游戏模式（暂停悬停）");
         readonly IntPtr hwnd;
         Desktop current, active;
         long refresh, dwell = -1, left = -1, grace;
-        bool entered, suppressed, paused, armed;
+        bool entered, suppressed, armed;
         Pixel anchor;
 
         [STAThread]
@@ -79,9 +81,12 @@ namespace FloatDesk
             shelf.Collapse = delegate { Dismiss(true); };
             shelf.Configure = Configure;
             shelf.Help = ShowHelp;
+            shelf.ToggleGame = ToggleGame;
             hwnd = new WindowInteropHelper(this).EnsureHandle();
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             tray = CreateTray();
+            game.Configure(library.Game);
+            RefreshGame(true);
             timer.Interval = TimeSpan.FromMilliseconds(32);
             timer.Tick += Poll;
             if (watch) timer.Start();
@@ -120,11 +125,16 @@ namespace FloatDesk
                 finally { Show(); Position(); }
             }
             int first = shelf.FirstVisible;
-            var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first)) { Owner = this };
+            var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first), library.Game) { Owner = this };
             settings.Locate(active);
             try
             {
-                if (settings.ShowDialog() == true) library.SetAppearance(settings.Result);
+                if (settings.ShowDialog() == true)
+                {
+                    library.SetSettings(settings.Result,settings.GameResult);
+                    game.Configure(library.Game);
+                    RefreshGame(true);
+                }
             }
             finally
             {
@@ -151,12 +161,11 @@ namespace FloatDesk
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("打开 FloatDesk", null, (s,e) => Reveal());
             menu.Items.Add("添加应用或文件…", null, (s,e) => { Reveal(); shelf.Browse(); });
-            menu.Items.Add("外观设置…", null, (s,e) => { Reveal(); shelf.Dialog(Configure); });
+            menu.Items.Add("设置…", null, (s,e) => { Reveal(); shelf.Dialog(Configure); });
             menu.Items.Add("使用帮助", null, (s,e) => { Reveal(); shelf.Dialog(ShowHelp); });
             menu.Items.Add(new Forms.ToolStripSeparator());
-            var stop = new Forms.ToolStripMenuItem("暂停悬停唤出") { CheckOnClick = true };
-            stop.CheckedChanged += delegate { paused = stop.Checked; };
-            menu.Items.Add(stop);
+            gameItem.Click += delegate { ToggleGame(); };
+            menu.Items.Add(gameItem);
             var animate = new Forms.ToolStripMenuItem("神奇效果") { Checked = library.Animate };
             animate.Click += delegate {
                 shelf.Try(() => library.Preferences(library.Delay, !library.Animate));
@@ -184,6 +193,30 @@ namespace FloatDesk
             return icon;
         }
 
+        void ToggleGame()
+        {
+            // Toggle the state the user clicked, even if the foreground just changed.
+            game.Toggle();
+            ShowGameState();
+        }
+
+        void RefreshGame(bool force)
+        {
+            bool wasAutomatic = game.Automatic;
+            game.Poll(clock.ElapsedMilliseconds,force);
+            if (gameItem.Checked != game.Active || wasAutomatic != game.Automatic) ShowGameState();
+        }
+
+        void ShowGameState()
+        {
+            dwell = -1;
+            if (game.Active) armed = false;
+            gameItem.Checked = game.Active;
+            gameItem.Text = game.Automatic ? "游戏模式（本次关闭）" : "游戏模式（暂停悬停）";
+            tray.Text = game.Active ? "FloatDesk  ·  游戏模式，单击打开面板" : "FloatDesk  ·  悬停在日期下沿打开";
+            shelf.ShowGameMode(game.Active,game.Automatic);
+        }
+
         void Poll(object sender, EventArgs args)
         {
             Pixel p;
@@ -192,6 +225,7 @@ namespace FloatDesk
 
         internal void Observe(Pixel p)
         {
+            RefreshGame(false);
             long now = clock.ElapsedMilliseconds;
             if (current == null || !current.Screen.Has(p) || now >= refresh)
             {
@@ -203,7 +237,7 @@ namespace FloatDesk
             if (!hot) { dwell = -1; suppressed = false; }
             if (!IsVisible)
             {
-                if (!hot || paused || suppressed || tray.ContextMenuStrip.Visible) return;
+                if (!hot || game.Active || suppressed || tray.ContextMenuStrip.Visible) return;
                 if (dwell < 0) dwell = now;
                 if (now - dwell >= library.Delay) Expand(current, p, false);
                 return;
@@ -219,8 +253,10 @@ namespace FloatDesk
                 p.Y < active.Work.Bottom - active.Px(13);
             if (!genie.Opening)
             {
-                if (armed && (inside || (hot && !suppressed && active.Screen.Has(p))))
+                if (armed && !game.Active && (inside || (hot && !suppressed && active.Screen.Has(p))))
                 {
+                    RefreshGame(true);
+                    if (game.Active) return;
                     entered = inside;
                     Transition(true);
                 }
@@ -228,7 +264,7 @@ namespace FloatDesk
             }
             if (Desktop.GetAsyncKeyState(0x1B) < 0) { Dismiss(true); return; }
             if (inside) { entered = true; grace = 0; }
-            if (inside || (!entered && active.NearPanel(p, Width, shelf.Face.Height)))
+            if (inside || (!game.Active && !entered && active.NearPanel(p, Width, shelf.Face.Height)))
             {
                 left = -1;
                 return;
@@ -251,6 +287,8 @@ namespace FloatDesk
         internal void Expand(Desktop desk, Pixel p, bool manual)
         {
             if (shelf.Busy) return;
+            RefreshGame(true);
+            if (!manual && game.Active) return;
             left = dwell = -1;
             entered = false;
             grace = clock.ElapsedMilliseconds + (manual ? 4000 : 380);

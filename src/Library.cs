@@ -60,6 +60,7 @@ namespace FloatDesk
         public int Delay = 150;
         public bool Animate = true;
         public Appearance Style = new Appearance();
+        public GameOptions Game = new GameOptions();
         private string root;
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(Library));
         private string Config { get { return Path.Combine(root, "library.xml"); } }
@@ -79,6 +80,8 @@ namespace FloatDesk
             data.Delay = Math.Max(0, Math.Min(1500, data.Delay));
             if (data.Style == null) data.Style = new Appearance();
             data.Style.Normalize();
+            if (data.Game == null) data.Game = new GameOptions();
+            data.Game.Normalize();
             return data;
         }
 
@@ -114,11 +117,19 @@ namespace FloatDesk
 
         public void SetAppearance(Appearance next)
         {
+            SetSettings(next, Game);
+        }
+
+        public void SetSettings(Appearance next, GameOptions game)
+        {
             Appearance previous = Style;
+            var previousGame = Game;
             Style = next.Copy();
             Style.Normalize();
+            Game = game.Copy();
+            Game.Normalize();
             try { Save(); }
-            catch { Style = previous; throw; }
+            catch { Style = previous; Game = previousGame; throw; }
         }
 
         // Keep shell link arguments, working directory, icons and other metadata intact.

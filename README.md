@@ -2,7 +2,7 @@
 
 把鼠标移到 Windows 任务栏的日期下沿，常用应用、文件和文件夹就会从右下角展开。点击图标即可打开，鼠标移开后面板自动收起。
 
-**[下载最新便携版](https://github.com/Whitesoak/FloatDesk/releases/latest)** · [外观设置预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Settings.png) · [使用帮助](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Help.png)
+**[下载最新便携版](https://github.com/Whitesoak/FloatDesk/releases/latest)** · [游戏模式预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Game.png) · [外观设置预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Settings.png) · [使用帮助](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Help.png)
 
 ![FloatDesk 展开与收起演示](https://raw.githubusercontent.com/Whitesoak/FloatDesk/main/FloatDesk.gif)
 
@@ -17,8 +17,24 @@
 - 单击图标打开。拖动图标可在当前页排序，右键可移到最前或从面板移除。点击右上角的 **？** 可查阅使用帮助。
 - 页数超过一页时，标题旁显示当前页及总页数。鼠标停在面板内，滚轮向下翻到下一页，向上回到上一页。首页与末页不会循环跳转。
 - 鼠标移出、点击右上角的 **－**、按 Esc 或打开应用都会收起面板。移出时留有约 210 毫秒的缓冲。收起途中移回面板可反向展开。
-- 单击托盘图标或再次运行 EXE 可手动展开。右键托盘图标可打开外观设置、查看帮助、调节悬停时间、关闭神奇效果、暂停唤出或退出。Windows 关闭窗口动画时，面板也会直接显示和隐藏。
+- 单击托盘图标或再次运行 EXE 可手动展开。右键托盘图标可打开设置、查看帮助、调节悬停时间、切换游戏模式和神奇效果，或退出。Windows 关闭窗口动画时，面板也会直接显示和隐藏。
 - 使用 `FloatDesk.exe --tray` 可在首次启动时直接驻留托盘。建议用普通权限运行，以便接收来自资源管理器的拖放。
+
+## 游戏模式
+
+点 **＋ 左边的手柄** 开启游戏模式。手柄亮起绿色光晕时，所有屏幕的右下角和日期下沿都不会因悬停弹出面板。要恢复悬停，可单击托盘图标打开面板再点手柄，或直接右键托盘图标切换 **游戏模式**。手动开关在本次运行期间有效。
+
+在 **齿轮 → 游戏模式** 中选一种自动检测方式，点 **保存** 后生效并在下次启动时保留。
+
+| 自动检测 | 开启和恢复条件 |
+| --- | --- |
+| 不自动开启（默认） | 只通过手柄或托盘菜单切换。 |
+| 全屏时开启 | 前台窗口的内容区覆盖整个显示器时开启，退出全屏或切换到普通窗口后恢复。全屏视频也会触发。 |
+| 指定程序运行时开启 | 任一指定程序在当前 Windows 会话中运行时开启，包括后台运行，全部退出后恢复。 |
+
+点 **选择程序…** 可多选 EXE，或输入进程名按回车添加，点 **×** 移除。程序按文件名匹配，忽略大小写和路径。若游戏有独立启动器，建议选择游戏实际运行的 EXE，以免启动器常驻后台使游戏模式一直开启。
+
+自动开启期间点手柄会暂停本次触发。等当前条件结束，下次全屏或启动指定程序时会重新自动开启。切换到“不自动开启”会保留程序列表，在游戏模式页点 **恢复默认** 再保存则会清空列表。
 
 ## 添加文件夹
 
@@ -30,7 +46,7 @@
 
 ## 外观设置
 
-点击右上角 **齿轮**。设置窗口打开时，启动面板保持展开，所有调节即时预览。可以拖动设置窗口标题来移动它。
+点击右上角 **齿轮**，进入 **外观**。设置窗口打开时，启动面板保持展开，外观调节即时预览。可以拖动设置窗口标题来移动它。
 
 | 选项 | 范围 | 默认 |
 | --- | --- | --- |
@@ -61,7 +77,7 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -Package
 ```
 
-加上 `-Preview` 可用程序的实际网格变形代码和示例应用生成 `FloatDesk.gif`，`-Test` 也会生成 `build\appearance.png`。示例背景和任务栏是模拟的。使用 `-Stage` 可将新版 EXE 仅生成在 build 目录，不影响运行中的版本。运行 `.\build\Tests.exe --desktop` 可短暂显示测试窗口、测试外观预览和保存、打开并取消选择框，测试跨屏定位和快捷方式启动。
+加上 `-Preview` 可用程序的实际网格变形代码和示例应用生成 `FloatDesk.gif`，`-Test` 也会生成 `build\appearance.png` 和 `build\game.png`。示例背景和任务栏是模拟的。使用 `-Stage` 可将新版 EXE 仅生成在 build 目录，不影响运行中的版本。运行 `.\build\Tests.exe --desktop` 会短暂显示测试窗口，验证外观设置、游戏模式开关、全屏和程序检测、选择框、跨屏定位和快捷方式启动。
 
 `src/Desktop.cs` 负责时钟范围与显示器坐标，`src/Launcher.cs` 负责悬停和收起，`src/Genie.cs` 负责逐帧变形。展开后恢复普通 WPF 控件，停用动画回调。界面、交互和存储分别在 `Panel.xaml`、`Shelf.cs`、`Library.cs`。
 
