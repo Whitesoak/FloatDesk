@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -28,6 +28,7 @@ namespace FloatDesk
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Forms.NotifyIcon tray;
         readonly GameMode game = new GameMode();
+        readonly UpdateMonitor updates;
         readonly Forms.ToolStripMenuItem gameItem = new Forms.ToolStripMenuItem("游戏模式（暂停悬停）");
         readonly IntPtr hwnd;
         Desktop current, active;
@@ -38,6 +39,7 @@ namespace FloatDesk
         [STAThread]
         static void Main(string[] args)
         {
+            UpdateInstaller.WaitForPrevious(args);
             bool first;
             using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FloatDesk.Show", out first))
             {
@@ -85,12 +87,23 @@ namespace FloatDesk
             hwnd = new WindowInteropHelper(this).EnsureHandle();
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             tray = CreateTray();
+            if (watch)
+            {
+                updates = new UpdateMonitor(ReleaseInfo.Latest);
+                updates.Changed += delegate { shelf.ShowUpdate(updates.Available); };
+                updates.Start();
+            }
             game.Configure(library.Game);
             RefreshGame(true);
             timer.Interval = TimeSpan.FromMilliseconds(32);
             timer.Tick += Poll;
             if (watch) timer.Start();
-            Closed += delegate { timer.Stop(); tray.Visible = false; tray.Dispose(); };
+            Closed += delegate {
+                timer.Stop();
+                if (updates != null) updates.Stop();
+                tray.Visible = false;
+                tray.Dispose();
+            };
         }
 
         void ApplyStyle(Appearance style, int first)
@@ -105,7 +118,7 @@ namespace FloatDesk
         {
             if (active == null) return;
             if (genie.Moving) genie.CompleteOpen();
-            var help = new SettingsWindow(active) { Owner = this };
+            var help = new SettingsWindow(active, updates: updates) { Owner = this };
             help.Locate(active);
             help.ShowDialog();
             left = -1;

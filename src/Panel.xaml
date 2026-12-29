@@ -94,6 +94,8 @@
                         <Grid Width="19" Height="19">
                             <Ellipse Stroke="{DynamicResource Ink}" StrokeThickness="1.5"/>
                             <Path Style="{StaticResource Stroke}" Data="M 6.6,6.7 C 6.6,3.2 12.3,3.1 12.3,6.6 C 12.3,8.9 9.5,8.8 9.5,11 M 9.5,14 L 9.5,14.3"/>
+                            <Ellipse x:Name="UpdateDot" Width="9" Height="9" Fill="#79F5DD" Stroke="#1E4951" StrokeThickness="1.25"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
                     <Button x:Name="Settings" Style="{StaticResource Action}" ToolTip="设置" Margin="0,0,4,0">

@@ -220,6 +220,8 @@
                 </Button>
             </Grid>
             <Grid DockPanel.Dock="Bottom" Height="36">
+                <TextBlock x:Name="UpdatePolicy" Visibility="Collapsed" Text="每天自动检查，确认后才更新"
+                           VerticalAlignment="Center" FontSize="12" Foreground="#BCCCE1"/>
                 <Button x:Name="Reset" HorizontalAlignment="Left" Content="恢复默认" Padding="0,5" Foreground="#C0CFE4"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="Cancel" Background="#14FFFFFF" Content="取消" Width="70"/>
@@ -229,6 +231,28 @@
             </Grid>
             <Border DockPanel.Dock="Bottom" Height="1" Background="#20FFFFFF" Margin="0,0,0,15"/>
             <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="8"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Margin="3,0,0,0">
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border CornerRadius="3" Background="#667B95AE"/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ScrollViewer.Resources>
             <Grid>
             <StackPanel x:Name="Editor">
                 <UniformGrid Columns="2" Rows="2" Margin="-6,0,-6,0">
@@ -286,20 +310,42 @@
                 <TextBlock Style="{StaticResource Detail}" Text="手柄亮起时，右下角悬停失效。单击托盘图标仍可打开面板，再点手柄即可关闭游戏模式。"/>
             </StackPanel>
             <StackPanel x:Name="HelpBody" Visibility="Collapsed">
+                <Border CornerRadius="12" Background="#142BDEBA" BorderBrush="#4993F1DD" BorderThickness="1"
+                        Margin="0,0,0,12" Padding="12,9">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" x:Name="CheckUpdate" Content="检查更新" Padding="11,7" VerticalAlignment="Center"
+                                    Background="#245ADAC4" Foreground="{StaticResource Mint}"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="VersionLabel" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="UpdateStatus" FontSize="12" Margin="0,3,4,0" Foreground="{StaticResource Mint}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel x:Name="ReleaseDetails" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock x:Name="ReleaseNotes" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="80"
+                                       FontSize="13" LineHeight="19" Foreground="#DCE6F6"/>
+                            <DockPanel Margin="0,9,0,0">
+                                <Button x:Name="InstallUpdate" DockPanel.Dock="Right" Content="更新并重启" Foreground="#0B3439"
+                                        FontWeight="SemiBold" Background="{StaticResource Mint}" Padding="12,7"/>
+                                <Button x:Name="ReleasePage" Foreground="{StaticResource Mint}" Padding="0,5" Content="完整说明 ↗" HorizontalAlignment="Left"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <TextBlock Style="{StaticResource Topic}" Text="展开与收起"/>
-                <TextBlock Style="{StaticResource Detail}" Text="鼠标停在日期下沿或屏幕右下角展开。移出面板、按 Esc 或点 − 收起。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="悬停日期下沿或屏幕右下角展开。移出面板、按 Esc 或点 − 收起。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="添加与打开"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点 ＋ 多选文件，或拖着快捷方式、应用、文件或文件夹到日期下沿，展开后放入。单击图标打开。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>
                 <TextBlock Style="{StaticResource Detail}" Text="拖动图标在本页排序。右键可打开、移到最前或从面板移除，原文件保留。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="网格与翻页"/>
-                <TextBlock Style="{StaticResource Detail}" Text="默认每行 4 个、每列 3 个。面板内向下滚动翻到下一页，向上滚动翻回。标题旁显示页码。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="默认 4 × 3。滚轮向下翻页，向上翻回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="尺寸与玻璃效果"/>
                 <TextBlock Style="{StaticResource Detail}" Text="外观里填写 100% 时的像素宽高。点色号或彩色 ＋ 自选颜色。磨砂强度为 0 时显示实时背景。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="游戏模式"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点手柄暂停悬停，单击托盘图标仍可打开面板。可按全屏或指定程序自动开启，再点手柄取消本次触发。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="托盘菜单"/>
-                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标可打开设置、调整悬停时间、切换游戏模式和神奇效果，或退出。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="右键可调整悬停时间、切换神奇效果或退出。"/>
             </StackPanel>
             </Grid>
             </ScrollViewer>

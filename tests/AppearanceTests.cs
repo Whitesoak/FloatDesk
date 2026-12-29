@@ -87,7 +87,10 @@ namespace FloatDesk
             grid.Measure(new Size(396,586));
             grid.Arrange(new Rect(0,0,396,586));
             Save(Render(grid,396,586,144),"settings");
-            var help = new SettingsWindow(null);
+            var updates = new UpdateMonitor(() => SampleRelease(ReleaseInfo.Current.ToString()));
+            var help = new SettingsWindow(null,updates:updates);
+            updates.Check(true);
+            WaitForCheck(updates);
             var helpGrid = (Grid)help.Content;
             helpGrid.Measure(new Size(help.Width,help.Height));
             helpGrid.Arrange(new Rect(0,0,help.Width,help.Height));

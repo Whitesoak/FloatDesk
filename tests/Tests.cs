@@ -27,6 +27,8 @@ namespace FloatDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--update-network") return CheckUpdateNetwork();
+            if (args.Length == 2 && args[0] == "--update-probe") return UpdateProbe(args[1]);
             if (args.Length == 1 && args[0] == "--game-probe")
             {
                 Console.ReadLine();
@@ -46,6 +48,7 @@ namespace FloatDesk
                 Storage();
                 StyleStorage();
                 GameDetection();
+                UpdateTests();
                 var library = Library.Load(Path.Combine(folder, "profile"));
                 if (args.Contains("--desktop")) Smoke(library);
                 else Panels(library, args.Contains("--preview"));

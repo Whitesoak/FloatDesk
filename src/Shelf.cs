@@ -67,6 +67,12 @@ namespace FloatDesk
             Draw();
         }
 
+        public void ShowUpdate(ReleaseInfo release)
+        {
+            Get<FrameworkElement>("UpdateDot").Visibility = release == null ? Visibility.Collapsed : Visibility.Visible;
+            Get<Button>("Help").ToolTip = release == null ? "使用帮助与更新" : "发现新版 " + release.Tag + "，点击查看";
+        }
+
         public void ShowGameMode(bool enabled, bool automatic)
         {
             var button = Get<Button>("GameMode");

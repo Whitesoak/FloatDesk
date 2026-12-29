@@ -13,7 +13,7 @@ try {
         '/win32manifest:src\app.manifest','/win32icon:build\FloatDesk.ico',
         '/resource:src\Panel.xaml,Panel.xaml','/resource:src\Settings.xaml,Settings.xaml',
         '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
-        '/r:System.Xaml.dll',"/r:$framework\WPF\WindowsBase.dll",
+        '/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll',"/r:$framework\WPF\WindowsBase.dll",
         "/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\PresentationFramework.dll")
     & $csc @flags /target:winexe /out:build\FloatDesk.exe src\*.cs
     if ($LASTEXITCODE) { throw 'FloatDesk build failed' }

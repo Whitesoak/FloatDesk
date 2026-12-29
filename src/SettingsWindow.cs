@@ -32,9 +32,10 @@ namespace FloatDesk
 
         T Get<T>(string name) where T : class { return (T)content.FindName(name); }
 
-        const int DialogWidth = 396, DialogHeight = 586, HelpHeight = 652;
+        const int DialogWidth = 396, DialogHeight = 586, HelpHeight = 666;
 
-        public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null, GameOptions game = null)
+        public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null,
+            GameOptions game = null, UpdateMonitor updates = null)
         {
             this.desk = desk;
             this.preview = preview;
@@ -65,6 +66,7 @@ namespace FloatDesk
                 var done = Get<Button>("Save");
                 done.Content = "知道了";
                 done.Click += delegate { Close(); };
+                SetupUpdates(updates);
                 return;
             }
             summary = Get<TextBlock>("Summary");
