@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Xml;
+using System.Xml.Serialization;
+
+namespace FloatDesk
+{
+    public sealed class Appearance
+    {
+        public const int MinWidth = 128, MinHeight = 96, MaxPixels = 32768, MaxCount = 32;
+        // Zero keeps the original DPI-aware default until a dimension is edited.
+        public int WidthPx, HeightPx;
+        public int Columns = 4, Rows = 3;
+        public int Size = 100;
+        public int Transparency = 34;
+        public int Frost = 60;
+        public string Tint = "#1C2942";
+
+        public Appearance Copy() { return (Appearance)MemberwiseClone(); }
+
+        internal void Normalize()
+        {
+            Size = Math.Max(25, Math.Min(200, Size));
+            WidthPx = WidthPx < MinWidth ? 0 : Math.Min(MaxPixels, WidthPx);
+            HeightPx = HeightPx < MinHeight ? 0 : Math.Min(MaxPixels, HeightPx);
+            Columns = Math.Max(1, Math.Min(MaxCount, Columns));
+            Rows = Math.Max(1, Math.Min(MaxCount, Rows));
+            Transparency = Math.Max(0, Math.Min(90, Transparency));
+            Frost = Math.Max(0, Math.Min(100, Frost));
+            if (Tint == null || !System.Text.RegularExpressions.Regex.IsMatch(Tint, @"\A#[0-9a-fA-F]{6}\z"))
+                Tint = new Appearance().Tint;
+        }
+    }
+
+    public sealed class Entry
+    {
+        public Guid Id;
+        public string Name;
+        public string Source;
+        public bool Folder;
+
+        internal bool IsShortcut
+        {
+            get
+            {
+                if (Folder) return false;
+                var ext = Path.GetExtension(Source);
+                return ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    public sealed class Library
+    {
+        public List<Entry> Items = new List<Entry>();
+        public int Delay = 150;
+        public bool Animate = true;
+        public Appearance Style = new Appearance();
+        private string root;
+        private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(Library));
+        private string Config { get { return Path.Combine(root, "library.xml"); } }
+
+        public static Library Load(string folder)
+        {
+            var data = new Library { root = folder };
+            if (!File.Exists(data.Config)) return data;
+            using (var reader = XmlReader.Create(data.Config,
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                data = (Library)Serializer.Deserialize(reader);
+            data.root = folder;
+            if (data.Items.Any(i => i == null || String.IsNullOrWhiteSpace(i.Source) ||
+                String.IsNullOrWhiteSpace(i.Name) || i.Id == Guid.Empty)
+                || data.Items.Select(i => i.Id).Distinct().Count() != data.Items.Count)
+                throw new InvalidDataException("快捷方式列表存在无效项目。");
+            data.Delay = Math.Max(0, Math.Min(1500, data.Delay));
+            if (data.Style == null) data.Style = new Appearance();
+            data.Style.Normalize();
+            return data;
+        }
+
+        public string Target(Entry item)
+        {
+            if (!item.IsShortcut) return item.Source;
+            return Path.Combine(root, "Links", item.Id.ToString("N") + Path.GetExtension(item.Source));
+        }
+
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        private static extern bool MoveFileEx(string from, string to, int flags);
+
+        private void Save()
+        {
+            Directory.CreateDirectory(root);
+            string temp = Config + ".tmp";
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write))
+                Serializer.Serialize(stream, this);
+            // Same-directory rename with replace and write-through, including on removable drives.
+            if (!MoveFileEx(temp, Config, 1 | 8))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        public void Preferences(int delay, bool animate)
+        {
+            int previous = Delay;
+            bool motion = Animate;
+            Delay = delay;
+            Animate = animate;
+            try { Save(); }
+            catch { Delay = previous; Animate = motion; throw; }
+        }
+
+        public void SetAppearance(Appearance next)
+        {
+            Appearance previous = Style;
+            Style = next.Copy();
+            Style.Normalize();
+            try { Save(); }
+            catch { Style = previous; throw; }
+        }
+
+        // Keep shell link arguments, working directory, icons and other metadata intact.
+        public int Add(IEnumerable<string> paths)
+        {
+            int before = Items.Count;
+            try
+            {
+                foreach (string path in paths)
+                {
+                    string source = Path.GetFullPath(path);
+                    if (Items.Any(i => String.Equals(i.Source, source, StringComparison.OrdinalIgnoreCase)
+                        || String.Equals(Target(i), source, StringComparison.OrdinalIgnoreCase))) continue;
+                    bool folder = Directory.Exists(source);
+                    if (!folder && !File.Exists(source)) throw new FileNotFoundException("找不到文件 " + source);
+                    string name = folder ? new DirectoryInfo(source).Name : Path.GetFileNameWithoutExtension(source);
+                    var entry = new Entry { Id = Guid.NewGuid(), Source = source, Folder = folder,
+                        Name = String.IsNullOrWhiteSpace(name) ? Path.GetFileName(source) : name };
+                    if (entry.IsShortcut)
+                    {
+                        Directory.CreateDirectory(Path.Combine(root, "Links"));
+                        File.Copy(source, Target(entry));
+                    }
+                    Items.Add(entry);
+                }
+                if (Items.Count > before) Save();
+                return Items.Count - before;
+            }
+            catch
+            {
+                foreach (var item in Items.Skip(before)) DeleteCopy(item);
+                Items.RemoveRange(before, Items.Count - before);
+                throw;
+            }
+        }
+
+        private void DeleteCopy(Entry item)
+        {
+            if (!item.IsShortcut) return;
+            try { File.Delete(Target(item)); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Remove(Entry item)
+        {
+            int index = Items.IndexOf(item);
+            Items.RemoveAt(index);
+            try { Save(); }
+            catch { Items.Insert(index, item); throw; }
+            DeleteCopy(item);
+        }
+
+        public void Move(Entry item, int index)
+        {
+            int from = Items.IndexOf(item);
+            if (from == index || from < 0 || index < 0 || index >= Items.Count) return;
+            Items.RemoveAt(from);
+            Items.Insert(index, item);
+            try { Save(); }
+            catch { Items.RemoveAt(index); Items.Insert(from, item); throw; }
+        }
+    }
+}

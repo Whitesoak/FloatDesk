@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+
+namespace FloatDesk
+{
+    internal sealed class Shelf
+    {
+        int PageSize { get { return tiles.Rows * tiles.Columns; } }
+        public int FirstVisible { get { return page * PageSize; } }
+        readonly Library data;
+        readonly UniformGrid tiles;
+        readonly Dictionary<Guid, BitmapSource> cache = new Dictionary<Guid, BitmapSource>();
+        readonly BlockingCollection<Action> iconQueue = new BlockingCollection<Action>();
+        int page, wheelDelta, lastWheel;
+        Entry dragging;
+        Button pressed;
+        Point down;
+        public readonly Grid Host, Face;
+        public readonly Glass Glass;
+        public Action Collapse, Configure, Help;
+        public bool Busy { get; private set; }
+
+        T Get<T>(string name) where T : class { return (T)Host.FindName(name); }
+
+        public Shelf(Library data)
+        {
+            this.data = data;
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Panel.xaml"))
+                Host = (Grid)XamlReader.Load(stream);
+            Face = Get<Grid>("Face");
+            Glass = new Glass(Host);
+            tiles = Get<UniformGrid>("Tiles");
+            Get<Button>("Settings").Click += delegate { Dialog(Configure); };
+            Get<Button>("Help").Click += delegate { Dialog(Help); };
+            Get<Button>("Minimize").Click += delegate { if (Collapse != null) Collapse(); };
+            Get<Button>("Add").Click += delegate { Browse(); };
+            Get<Button>("Browse").Click += delegate { Browse(); };
+            Host.PreviewMouseWheel += Scroll;
+            Host.AllowDrop = true;
+            Host.PreviewDragOver += Over;
+            Host.PreviewDrop += Drop;
+            Host.PreviewDragLeave += (s,e) => Guide(false);
+            var worker = new Thread(delegate() {
+                foreach (var load in iconQueue.GetConsumingEnumerable()) load();
+            });
+            worker.IsBackground = true;
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            tiles.Rows = data.Style.Rows;
+            tiles.Columns = data.Style.Columns;
+            Glass.Apply(data.Style,null);
+            Draw();
+        }
+
+        public void Dialog(Action show)
+        {
+            if (Busy || show == null) return;
+            Busy = true;
+            try { Try(show); }
+            finally { Busy = false; }
+        }
+
+        public void ApplyStyle(Appearance style, Desktop desk, int anchor)
+        {
+            int next = anchor / (style.Columns * style.Rows);
+            if (tiles.Rows != style.Rows || tiles.Columns != style.Columns || page != next)
+            {
+                tiles.Rows = style.Rows;
+                tiles.Columns = style.Columns;
+                page = next;
+                Draw();
+            }
+            Glass.Apply(style,desk);
+        }
+
+        public void Try(Action task)
+        {
+            try { task(); }
+            catch (Exception e)
+            {
+                Busy = true;
+                try { MessageBox.Show(Window.GetWindow(Host), e.Message, "FloatDesk", MessageBoxButton.OK, MessageBoxImage.Warning); }
+                finally { Busy = false; }
+            }
+        }
+
+        public void Browse()
+        {
+            Busy = true;
+            try
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = "添加到 FloatDesk",
+                    DereferenceLinks = false, Multiselect = true, Filter = "所有文件|*.*" };
+                var owner = Window.GetWindow(Host);
+                if (picker.ShowDialog(owner) == true) Import(picker.FileNames);
+            }
+            finally { Busy = false; }
+        }
+
+        public void Import(string[] files)
+        {
+            Try(delegate {
+                int added = data.Add(files);
+                if (added > 0) page = (data.Items.Count - 1) / PageSize;
+                Draw();
+            });
+        }
+
+        void Scroll(object sender, MouseWheelEventArgs e)
+        {
+            if (Busy || e.Delta == 0) return;
+            e.Handled = true;
+            if (data.Items.Count <= PageSize) return;
+            // Precision wheels can send multiple fractions of one detent.
+            int now = Environment.TickCount;
+            if (unchecked((uint)(now - lastWheel)) > 400 || Math.Sign(e.Delta) != Math.Sign(wheelDelta))
+                wheelDelta = 0;
+            lastWheel = now;
+            wheelDelta += e.Delta;
+            if (Math.Abs(wheelDelta) < Mouse.MouseWheelDeltaForOneLine) return;
+            int next = page - Math.Sign(wheelDelta);
+            wheelDelta = 0;
+            if (next < 0 || next * PageSize >= data.Items.Count) return;
+            page = next;
+            Draw();
+        }
+
+        void Draw()
+        {
+            int count = data.Items.Count;
+            int pages = Math.Max(1, (count + PageSize - 1) / PageSize);
+            page = Math.Min(page, pages - 1);
+            bool empty = count == 0;
+            Get<Grid>("Empty").Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            Get<Border>("Badge").Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            Get<Grid>("Shelf").Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            Get<TextBlock>("Count").Text = pages > 1 ? (page + 1) + " / " + pages : count.ToString();
+            wheelDelta = 0;
+            tiles.Children.Clear();
+            foreach (var item in data.Items.Skip(FirstVisible).Take(PageSize)) tiles.Children.Add(Tile(item));
+        }
+
+        Button Tile(Entry item)
+        {
+            var stack = new StackPanel();
+            var icon = new Grid { Width = 46, Height = 46, RenderTransformOrigin = new Point(.5,.5) };
+            var scale = new ScaleTransform();
+            icon.RenderTransform = scale;
+            icon.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(70,89,130)), CornerRadius = new CornerRadius(12),
+                Child = new TextBlock { Text = System.Globalization.StringInfo.GetNextTextElement(item.Name),
+                    FontSize = 21, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            LoadIcon(item, icon);
+            stack.Children.Add(icon);
+            stack.Children.Add(new TextBlock { Text = item.Name, Width = 85, TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Margin = new Thickness(0,7,0,0) });
+            var fit = new Viewbox { Child = stack, MaxWidth = 110, MaxHeight = 94, Stretch = Stretch.Uniform };
+            var button = new Button { Content = fit, Style = (Style)Host.Resources["Action"], Tag = item,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+                ToolTip = item.Name + Environment.NewLine + item.Source, Padding = new Thickness(0), Margin = new Thickness(0) };
+            button.MouseEnter += delegate { Zoom(scale, 1.12); };
+            button.MouseLeave += delegate { Zoom(scale, 1); };
+            button.Click += delegate { Try(() => Launch(item)); };
+            button.ContextMenu = Menu(item);
+            button.PreviewMouseLeftButtonDown += (s,e) => { pressed = button; down = e.GetPosition(Host); };
+            button.PreviewMouseLeftButtonUp += (s,e) => pressed = null;
+            button.PreviewMouseMove += (s,e) => {
+                if (pressed != button || e.LeftButton != MouseButtonState.Pressed) return;
+                Vector delta = e.GetPosition(Host) - down;
+                if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                pressed = null;
+                button.ReleaseMouseCapture();
+                dragging = item;
+                Busy = true;
+                try { DragDrop.DoDragDrop(button, new DataObject("FloatDesk.Entry", item.Id.ToString()), DragDropEffects.Move); }
+                finally { dragging = null; Busy = false; }
+            };
+            return button;
+        }
+
+        void LoadIcon(Entry item, Grid target)
+        {
+            Action<BitmapSource> show = bitmap => {
+                if (bitmap == null) return;
+                var image = new Image { Source = bitmap, Stretch = Stretch.Uniform };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                target.Children.Clear();
+                target.Children.Add(image);
+            };
+            BitmapSource cached;
+            if (cache.TryGetValue(item.Id, out cached)) { show(cached); return; }
+            string path = data.Target(item);
+            iconQueue.Add(delegate {
+                BitmapSource bitmap;
+                try { bitmap = Desktop.Icon(path); }
+                catch (Exception) { return; } // Keep the letter tile if a shell extension fails.
+                Host.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (data.Items.Contains(item)) { cache[item.Id] = bitmap; show(bitmap); }
+                }));
+            });
+        }
+
+        static void Zoom(ScaleTransform scale, double value)
+        {
+            var animation = new DoubleAnimation(value, TimeSpan.FromMilliseconds(135)) {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+        }
+
+        ContextMenu Menu(Entry item)
+        {
+            var menu = new ContextMenu();
+            menu.Opened += delegate { Busy = true; };
+            menu.Closed += delegate { Busy = false; };
+            var launch = new MenuItem { Header = "打开" };
+            launch.Click += delegate { Try(() => Launch(item)); };
+            var first = new MenuItem { Header = "移到最前", IsEnabled = data.Items[0] != item };
+            first.Click += delegate { Try(delegate { data.Move(item,0); page = 0; Draw(); }); };
+            var remove = new MenuItem { Header = "从面板移除" };
+            remove.Click += delegate { Try(delegate { data.Remove(item); cache.Remove(item.Id); Draw(); }); };
+            menu.Items.Add(launch);
+            menu.Items.Add(first);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(remove);
+            return menu;
+        }
+
+        void Launch(Entry item)
+        {
+            string path = data.Target(item);
+            if (!File.Exists(path) && !Directory.Exists(path))
+                throw new FileNotFoundException("文件已移动或删除，请重新添加。\n" + item.Source);
+            var info = new ProcessStartInfo(path) { UseShellExecute = true };
+            if (!item.IsShortcut && File.Exists(path)) info.WorkingDirectory = Path.GetDirectoryName(path);
+            using (Process.Start(info)) { }
+            if (Collapse != null) Collapse();
+        }
+
+        void Guide(bool show) { Get<Border>("DropGuide").Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
+
+        internal int DropIndex(Point pos)
+        {
+            int columns = tiles.Columns, rows = tiles.Rows;
+            double width = tiles.ActualWidth, height = tiles.ActualHeight;
+            if (pos.X < 0 || pos.Y < 0 || pos.X >= width || pos.Y >= height) return -1;
+            int col = (int)(columns * pos.X / width);
+            int row = (int)(rows * pos.Y / height);
+            return Math.Min(data.Items.Count - 1, FirstVisible + columns * row + col);
+        }
+
+        void Over(object sender, DragEventArgs e)
+        {
+            bool external = dragging == null && e.Data.GetDataPresent(DataFormats.FileDrop);
+            e.Effects = dragging != null ? DragDropEffects.Move : external ? DragDropEffects.Copy : DragDropEffects.None;
+            Guide(external);
+            e.Handled = true;
+        }
+
+        void Drop(object sender, DragEventArgs e)
+        {
+            Guide(false);
+            e.Handled = true;
+            if (dragging != null)
+            {
+                int to = DropIndex(e.GetPosition(tiles));
+                if (to < 0) return;
+                Try(delegate { data.Move(dragging, to); Draw(); });
+                e.Effects = DragDropEffects.Move;
+            }
+            else if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                Try(delegate {
+                    var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                    if (files != null) Import(files);
+                });
+                e.Effects = DragDropEffects.Copy;
+            }
+        }
+    }
+}

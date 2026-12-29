@@ -1,0 +1,313 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+[assembly: AssemblyTitle("FloatDesk")]
+[assembly: AssemblyProduct("FloatDesk")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: TargetFramework(".NETFramework,Version=v4.8")]
+
+namespace FloatDesk
+{
+    internal sealed class Launcher : Window
+    {
+        readonly Library library;
+        readonly Shelf shelf;
+        readonly Genie genie;
+        readonly DispatcherTimer timer = new DispatcherTimer();
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly Forms.NotifyIcon tray;
+        readonly IntPtr hwnd;
+        Desktop current, active;
+        long refresh, dwell = -1, left = -1, grace;
+        bool entered, suppressed, paused, armed;
+        Pixel anchor;
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            bool first;
+            using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FloatDesk.Show", out first))
+            {
+                if (!first) { wake.Set(); return; }
+                try
+                {
+                    var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                    var library = Library.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data"));
+                    var window = new Launcher(library);
+                    var registration = ThreadPool.RegisterWaitForSingleObject(wake, delegate {
+                        window.Dispatcher.BeginInvoke(new Action(window.Reveal));
+                    }, null, Timeout.Infinite, false);
+                    if (Array.IndexOf(args, "--tray") < 0) window.Reveal();
+                    app.Run();
+                    registration.Unregister(null);
+                }
+                catch (Exception e)
+                {
+                    MessageBox.Show(e.GetBaseException().Message, "FloatDesk 启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        internal Launcher(Library library, bool watch = true)
+        {
+            this.library = library;
+            Title = "FloatDesk";
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowActivated = false;
+            ShowInTaskbar = false;
+            Topmost = true;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            shelf = new Shelf(library);
+            Content = shelf.Host;
+            Width = shelf.Face.Width;
+            Height = shelf.Face.Height;
+            shelf.Face.Opacity = 0;
+            genie = new Genie(shelf.Host, shelf.Face, HidePanel);
+            shelf.Collapse = delegate { Dismiss(true); };
+            shelf.Configure = Configure;
+            shelf.Help = ShowHelp;
+            hwnd = new WindowInteropHelper(this).EnsureHandle();
+            HwndSource.FromHwnd(hwnd).AddHook(Hook);
+            tray = CreateTray();
+            timer.Interval = TimeSpan.FromMilliseconds(32);
+            timer.Tick += Poll;
+            if (watch) timer.Start();
+            Closed += delegate { timer.Stop(); tray.Visible = false; tray.Dispose(); };
+        }
+
+        void ApplyStyle(Appearance style, int first)
+        {
+            shelf.ApplyStyle(style,active,first);
+            if (active != null && (Width != shelf.Face.Width ||
+                Math.Abs(Height - shelf.Face.Height - (active.Screen.Bottom-active.Work.Bottom)/active.Scale) > .01))
+                Position();
+        }
+
+        void ShowHelp()
+        {
+            if (active == null) return;
+            if (genie.Moving) genie.CompleteOpen();
+            var help = new SettingsWindow(active) { Owner = this };
+            help.Locate(active);
+            help.ShowDialog();
+            left = -1;
+            grace = clock.ElapsedMilliseconds + 850;
+        }
+
+        void Configure()
+        {
+            if (active == null) return;
+            if (genie.Moving) genie.CompleteOpen();
+            if (library.Style.Frost == 0 || library.Style.Transparency == 0)
+            {
+                // The normal reveal skips sampling for clear and solid panels.
+                // Temporarily hide the panel so the editor can preview frost.
+                Hide();
+                try { shelf.Glass.Capture(active); }
+                finally { Show(); Position(); }
+            }
+            int first = shelf.FirstVisible;
+            var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first)) { Owner = this };
+            settings.Locate(active);
+            try
+            {
+                if (settings.ShowDialog() == true) library.SetAppearance(settings.Result);
+            }
+            finally
+            {
+                ApplyStyle(library.Style,first);
+                left = -1;
+                grace = clock.ElapsedMilliseconds + 850;
+            }
+        }
+
+        IntPtr Hook(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // Let taskbar input through, including during the curved transition.
+            if (msg == 0x84 && active != null && (short)(lParam.ToInt64() >> 16) >= active.Work.Bottom)
+            {
+                handled = true;
+                return new IntPtr(-1);
+            }
+            if (msg == 0x7E || msg == 0x1A) refresh = 0; // monitor or work-area change
+            return IntPtr.Zero;
+        }
+
+        Forms.NotifyIcon CreateTray()
+        {
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("打开 FloatDesk", null, (s,e) => Reveal());
+            menu.Items.Add("添加应用或文件…", null, (s,e) => { Reveal(); shelf.Browse(); });
+            menu.Items.Add("外观设置…", null, (s,e) => { Reveal(); shelf.Dialog(Configure); });
+            menu.Items.Add("使用帮助", null, (s,e) => { Reveal(); shelf.Dialog(ShowHelp); });
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            var stop = new Forms.ToolStripMenuItem("暂停悬停唤出") { CheckOnClick = true };
+            stop.CheckedChanged += delegate { paused = stop.Checked; };
+            menu.Items.Add(stop);
+            var animate = new Forms.ToolStripMenuItem("神奇效果") { Checked = library.Animate };
+            animate.Click += delegate {
+                shelf.Try(() => library.Preferences(library.Delay, !library.Animate));
+                animate.Checked = library.Animate;
+            };
+            menu.Items.Add(animate);
+            var delays = new Forms.ToolStripMenuItem("悬停时间");
+            foreach (int ms in new[] { 0, 150, 300, 500 })
+            {
+                var item = new Forms.ToolStripMenuItem(ms == 0 ? "立即" : ms + " 毫秒") { Tag = ms, Checked = library.Delay == ms };
+                item.Click += delegate {
+                    shelf.Try(() => library.Preferences(ms, library.Animate));
+                    foreach (Forms.ToolStripMenuItem option in delays.DropDownItems)
+                        option.Checked = library.Delay == (int)option.Tag;
+                };
+                delays.DropDownItems.Add(item);
+            }
+            menu.Items.Add(delays);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("退出 FloatDesk", null, (s,e) => Application.Current.Shutdown());
+            var icon = new Forms.NotifyIcon {
+                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),
+                Text = "FloatDesk  ·  悬停在日期下沿打开", ContextMenuStrip = menu, Visible = true };
+            icon.MouseClick += (s,e) => { if (e.Button == Forms.MouseButtons.Left) Reveal(); };
+            return icon;
+        }
+
+        void Poll(object sender, EventArgs args)
+        {
+            Pixel p;
+            if (Desktop.GetCursorPos(out p)) Observe(p);
+        }
+
+        internal void Observe(Pixel p)
+        {
+            long now = clock.ElapsedMilliseconds;
+            if (current == null || !current.Screen.Has(p) || now >= refresh)
+            {
+                current = Desktop.At(p);
+                refresh = now + 1600;
+                if (current == null) return;
+            }
+            bool hot = current.Hot(p);
+            if (!hot) { dwell = -1; suppressed = false; }
+            if (!IsVisible)
+            {
+                if (!hot || paused || suppressed || tray.ContextMenuStrip.Visible) return;
+                if (dwell < 0) dwell = now;
+                if (now - dwell >= library.Delay) Expand(current, p, false);
+                return;
+            }
+            if (shelf.Busy || tray.ContextMenuStrip.Visible)
+            {
+                left = -1;
+                grace = now + 320;
+                return;
+            }
+            bool inside = active.Screen.Has(p) && p.X >= active.Work.Right - active.Px(Width - 13) &&
+                p.X < active.Work.Right - active.Px(13) && p.Y >= active.Work.Bottom - active.Px(shelf.Face.Height - 13) &&
+                p.Y < active.Work.Bottom - active.Px(13);
+            if (!genie.Opening)
+            {
+                if (armed && (inside || (hot && !suppressed && active.Screen.Has(p))))
+                {
+                    entered = inside;
+                    Transition(true);
+                }
+                return;
+            }
+            if (Desktop.GetAsyncKeyState(0x1B) < 0) { Dismiss(true); return; }
+            if (inside) { entered = true; grace = 0; }
+            if (inside || (!entered && active.NearPanel(p, Width, shelf.Face.Height)))
+            {
+                left = -1;
+                return;
+            }
+            if (left < 0) left = now;
+            bool click = Desktop.GetAsyncKeyState(1) < 0 || Desktop.GetAsyncKeyState(2) < 0;
+            if ((click && !genie.Moving) || (now >= grace && now - left >= 210)) Dismiss(false);
+        }
+
+        internal void Reveal()
+        {
+            Pixel p;
+            if (!Desktop.GetCursorPos(out p)) p = new Pixel(0,0);
+            var desk = Desktop.At(p);
+            if (desk == null) return;
+            var origin = new Pixel(desk.Clock.Left + desk.Clock.Width / 2, desk.Screen.Bottom - desk.Px(4));
+            Expand(desk, origin, true);
+        }
+
+        internal void Expand(Desktop desk, Pixel p, bool manual)
+        {
+            if (shelf.Busy) return;
+            left = dwell = -1;
+            entered = false;
+            grace = clock.ElapsedMilliseconds + (manual ? 4000 : 380);
+            if (IsVisible)
+            {
+                if (!genie.Opening) Transition(true);
+                return;
+            }
+            active = desk;
+            anchor = p;
+            if (library.Style.Frost > 0 && library.Style.Transparency > 0)
+            {
+                shelf.Glass.Resize(library.Style,active);
+                shelf.Glass.Capture(active);
+            }
+            shelf.ApplyStyle(library.Style,active,shelf.FirstVisible);
+            Position();
+            Show();
+            Position();
+            Transition(true);
+        }
+
+        void Position()
+        {
+            // A cross-monitor SetWindowPos can write the old monitor's logical
+            // dimensions back into Window.Width/Height during WM_DPICHANGED.
+            double width = shelf.Face.Width;
+            double height = shelf.Face.Height + (active.Screen.Bottom - active.Work.Bottom) / active.Scale;
+            active.Place(hwnd, width, height);
+            Width = width;
+            Height = height;
+            UpdateLayout();
+        }
+
+        void Transition(bool open)
+        {
+            left = -1;
+            var origin = new Point(Width - (active.Work.Right - anchor.X) / active.Scale,
+                Height - (active.Screen.Bottom - anchor.Y) / active.Scale);
+            origin.X = Math.Min(Width - 6, Math.Max(6, origin.X));
+            origin.Y = Math.Min(Height, Math.Max(shelf.Face.Height - 8, origin.Y));
+            genie.Play(open, origin, active.Scale, Height, library.Animate && SystemParameters.ClientAreaAnimation);
+        }
+
+        internal void Dismiss(bool explicitClose)
+        {
+            armed = !explicitClose;
+            suppressed = true;
+            Transition(false);
+        }
+
+        void HidePanel()
+        {
+            Hide();
+            shelf.Glass.Clear();
+            active = null;
+            dwell = -1;
+        }
+    }
+}
