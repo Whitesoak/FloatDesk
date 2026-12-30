@@ -2,13 +2,22 @@
 
 把鼠标移到 Windows 任务栏的日期下沿，常用应用、文件和文件夹就会从右下角展开。点击图标即可打开，鼠标移开后面板自动收起。
 
-**[下载最新便携版](https://github.com/Whitesoak/FloatDesk/releases/latest)** · [游戏模式预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Game.png) · [外观设置预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Settings.png) · [使用帮助](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Help.png)
+**[下载安装包或便携版](https://github.com/Whitesoak/FloatDesk/releases/latest)** · [游戏模式预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Game.png) · [外观设置预览](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Settings.png) · [使用帮助](https://github.com/Whitesoak/FloatDesk/blob/main/FloatDesk-Help.png)
 
 ![FloatDesk 展开与收起演示](https://raw.githubusercontent.com/Whitesoak/FloatDesk/main/FloatDesk.gif)
 
-## 运行
+## 安装与运行
 
-下载 `FloatDesk.exe`，或将便携压缩包解压到有写入权限的文件夹，双击 EXE 即可运行。程序使用 .NET Framework 4.8，已在 Windows 10 22H2 上测试。不需要管理员权限，也不会设置开机自启。
+- **安装版**　运行文件名以 `-Setup.exe` 结尾的安装包。在「启动设置」页选择是否勾选 **开机自启（仅当前用户）**，首次安装默认不勾选。默认安装到 `%LOCALAPPDATA%\Programs\FloatDesk`，可从开始菜单打开。
+- **便携版**　下载 `FloatDesk.exe`，或将便携压缩包解压到有写入权限的文件夹，双击 EXE 即可运行。若要迁移到安装版，先退出旧版，再将原有的 `Data` 复制到新的安装目录，首次运行前完成复制。
+
+程序使用 .NET Framework 4.8，已在 Windows 10 22H2 上测试。安装和运行均无需管理员权限。
+
+## 开机自启
+
+安装时勾选 **开机自启** 后，下次登录 Windows 时，FloatDesk 会直接驻留托盘，不弹出面板。安装版和便携版都可随时右键单击托盘图标，勾选或取消 **开机自启**。选择 **退出 FloatDesk** 只结束本次运行。
+
+启动项只对当前 Windows 账户生效，记录当前 EXE 的路径，不随 `Data` 迁移。在同一目录重装时，向导会显示当前设置。卸载时会移除指向该安装目录的启动项，保留 `Data`。移动便携版后，请从新位置运行并重新勾选，按提示确认更换路径。删除便携版前可先取消勾选。若已在 Windows 的「启动应用」中禁用 FloatDesk，需在那里重新启用。
 
 ## 使用
 
@@ -18,7 +27,7 @@
 - 页数超过一页时，标题旁显示当前页及总页数。鼠标停在面板内，滚轮向下翻到下一页，向上回到上一页。首页与末页不会循环跳转。
 - 鼠标移出、点击右上角的 **－**、按 Esc 或打开应用都会收起面板。移出时留有约 210 毫秒的缓冲。收起途中移回面板可反向展开。
 - 单击托盘图标或再次运行 EXE 可手动展开。右键托盘图标可打开设置、查看帮助、调节悬停时间、切换游戏模式和神奇效果，或退出。Windows 关闭窗口动画时，面板也会直接显示和隐藏。
-- 使用 `FloatDesk.exe --tray` 可在首次启动时直接驻留托盘。建议用普通权限运行，以便接收来自资源管理器的拖放。
+- 使用 `FloatDesk.exe --tray` 可直接驻留托盘，重复执行也不会展开面板。建议用普通权限运行，以便接收来自资源管理器的拖放。
 
 ## 检查更新
 
@@ -87,6 +96,8 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -Package
 ```
+
+要同时生成中文安装包，请安装 [Inno Setup 7](https://jrsoftware.org/isinfo.php)，在上述命令末尾加上 `-Installer`。安装包输出到 `build\FloatDesk-<版本号>-Setup.exe`。
 
 加上 `-Preview` 可用程序的实际网格变形代码和示例应用生成 `FloatDesk.gif`，`-Test` 也会生成 `build\appearance.png` 和 `build\game.png`。示例背景和任务栏是模拟的。使用 `-Stage` 可将新版 EXE 仅生成在 build 目录，不影响运行中的版本。运行 `.\build\Tests.exe --desktop` 会短暂显示测试窗口，验证外观设置、游戏模式开关、全屏和程序检测、选择框、跨屏定位和快捷方式启动。
 

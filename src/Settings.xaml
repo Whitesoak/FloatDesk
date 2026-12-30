@@ -337,15 +337,15 @@
                 <TextBlock Style="{StaticResource Topic}" Text="添加与打开"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点 ＋ 多选文件，或拖着快捷方式、应用、文件或文件夹到日期下沿，展开后放入。单击图标打开。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>
-                <TextBlock Style="{StaticResource Detail}" Text="拖动图标在本页排序。右键可打开、移到最前或从面板移除，原文件保留。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="页内拖动排序。右键可移到最前或移除，保留原文件。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="网格与翻页"/>
                 <TextBlock Style="{StaticResource Detail}" Text="默认 4 × 3。滚轮向下翻页，向上翻回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="尺寸与玻璃效果"/>
                 <TextBlock Style="{StaticResource Detail}" Text="外观里填写 100% 时的像素宽高。点色号或彩色 ＋ 自选颜色。磨砂强度为 0 时显示实时背景。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="游戏模式"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点手柄暂停悬停，单击托盘图标仍可打开面板。可按全屏或指定程序自动开启，再点手柄取消本次触发。"/>
-                <TextBlock Style="{StaticResource Topic}" Text="托盘菜单"/>
-                <TextBlock Style="{StaticResource Detail}" Text="右键可调整悬停时间、切换神奇效果或退出。"/>
+                <TextBlock Style="{StaticResource Topic}" Text="托盘菜单与开机自启"/>
+                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标，勾选「开机自启」后登录时自动驻留托盘。也可调整悬停时间、切换神奇效果或退出。"/>
             </StackPanel>
             </Grid>
             </ScrollViewer>

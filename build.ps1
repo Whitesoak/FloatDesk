@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Package, [switch]$Preview, [switch]$Stage)
+param([switch]$Test, [switch]$Package, [switch]$Preview, [switch]$Stage, [switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -27,6 +27,17 @@ try {
     $version = ([version](Get-Item build\FloatDesk.exe).VersionInfo.FileVersion).ToString(3)
     if ($Package) {
         Compress-Archive -LiteralPath build\FloatDesk.exe,.\README.md -DestinationPath ".\FloatDesk-$version-portable.zip" -Force
+    }
+    if ($Installer) {
+        $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+        if (-not $iscc) {
+            $iscc = @("$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+                Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Inno Setup 7\ISCC.exe' } |
+                Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        }
+        if (-not $iscc) { throw 'Install Inno Setup 7 or add ISCC.exe to PATH to build the installer.' }
+        & $iscc --quiet "--define=AppVersion=$version" installer\FloatDesk.iss
+        if ($LASTEXITCODE) { throw 'Installer build failed' }
     }
     Write-Host "FloatDesk $version ready."
 } finally {

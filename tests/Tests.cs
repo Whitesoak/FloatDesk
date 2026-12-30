@@ -45,6 +45,7 @@ namespace FloatDesk
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 CheckGeometry();
+                CheckLoginStartup();
                 Storage();
                 StyleStorage();
                 GameDetection();

@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -40,10 +40,15 @@ namespace FloatDesk
         static void Main(string[] args)
         {
             UpdateInstaller.WaitForPrevious(args);
+            bool trayOnly = Array.IndexOf(args, "--tray") >= 0;
             bool first;
             using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FloatDesk.Show", out first))
             {
-                if (!first) { wake.Set(); return; }
+                if (!first)
+                {
+                    if (!trayOnly) wake.Set();
+                    return;
+                }
                 try
                 {
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
@@ -52,7 +57,7 @@ namespace FloatDesk
                     var registration = ThreadPool.RegisterWaitForSingleObject(wake, delegate {
                         window.Dispatcher.BeginInvoke(new Action(window.Reveal));
                     }, null, Timeout.Infinite, false);
-                    if (Array.IndexOf(args, "--tray") < 0) window.Reveal();
+                    if (!trayOnly) window.Reveal();
                     app.Run();
                     registration.Unregister(null);
                 }
@@ -197,10 +202,33 @@ namespace FloatDesk
                 delays.DropDownItems.Add(item);
             }
             menu.Items.Add(delays);
+            string executable = Assembly.GetExecutingAssembly().Location;
+            var startup = new LoginStartup(executable);
+            var startupItem = new Forms.ToolStripMenuItem("开机自启");
+            menu.Opening += delegate {
+                try
+                {
+                    startupItem.Checked = startup.Enabled;
+                    startupItem.Enabled = true;
+                    startupItem.ToolTipText = "登录 Windows 后自动驻留托盘";
+                }
+                catch (Exception error)
+                {
+                    startupItem.Enabled = startupItem.Checked = false;
+                    startupItem.ToolTipText = "无法读取启动项：" + error.Message;
+                }
+            };
+            startupItem.Click += delegate {
+                shelf.Try(() => startup.SetEnabled(!startupItem.Checked, () =>
+                    MessageBox.Show(this, "已有其他名为 FloatDesk 的启动项。要改用当前程序吗？\n\n" +
+                        executable, "开机自启", MessageBoxButton.YesNo,
+                        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes));
+            };
+            menu.Items.Add(startupItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("退出 FloatDesk", null, (s,e) => Application.Current.Shutdown());
             var icon = new Forms.NotifyIcon {
-                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),
+                Icon = System.Drawing.Icon.ExtractAssociatedIcon(executable),
                 Text = "FloatDesk  ·  悬停在日期下沿打开", ContextMenuStrip = menu, Visible = true };
             icon.MouseClick += (s,e) => { if (e.Button == Forms.MouseButtons.Left) Reveal(); };
             return icon;
