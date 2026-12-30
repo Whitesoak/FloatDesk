@@ -23,6 +23,8 @@ namespace FloatDesk
         public int FirstVisible { get { return page * PageSize; } }
         readonly Library data;
         readonly UniformGrid tiles;
+        readonly Func<int, CancellationToken, List<Entry>> readHistory;
+        CancellationTokenSource history;
         readonly Dictionary<Guid, BitmapSource> cache = new Dictionary<Guid, BitmapSource>();
         readonly BlockingCollection<Action> iconQueue = new BlockingCollection<Action>();
         int page, wheelDelta, lastWheel;
@@ -36,15 +38,20 @@ namespace FloatDesk
 
         T Get<T>(string name) where T : class { return (T)Host.FindName(name); }
 
-        public Shelf(Library data)
+        public Shelf(Library data, Func<int, CancellationToken, List<Entry>> readHistory = null)
         {
             this.data = data;
+            this.readHistory = readHistory ?? RecentItems.Load;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Panel.xaml"))
                 Host = (Grid)XamlReader.Load(stream);
             Face = Get<Grid>("Face");
             Glass = new Glass(Host);
             tiles = Get<UniformGrid>("Tiles");
             Get<Button>("Settings").Click += delegate { Dialog(Configure); };
+            Get<Button>("History").Click += delegate {
+                if (history == null) ShowHistory();
+                else ExitHistory();
+            };
             Get<Button>("Help").Click += delegate { Dialog(Help); };
             Get<Button>("GameMode").Click += delegate { if (ToggleGame != null) ToggleGame(); };
             Get<Button>("Minimize").Click += delegate { if (Collapse != null) Collapse(); };
@@ -105,7 +112,8 @@ namespace FloatDesk
                 tiles.Rows = style.Rows;
                 tiles.Columns = style.Columns;
                 page = next;
-                Draw();
+                if (history == null) Draw();
+                else ShowHistory();
             }
             Glass.Apply(style,desk);
         }
@@ -139,6 +147,7 @@ namespace FloatDesk
             Try(delegate {
                 int added = data.Add(files);
                 if (added > 0) page = (data.Items.Count - 1) / PageSize;
+                CancelHistory();
                 Draw();
             });
         }
@@ -147,7 +156,7 @@ namespace FloatDesk
         {
             if (Busy || e.Delta == 0) return;
             e.Handled = true;
-            if (data.Items.Count <= PageSize) return;
+            if (history != null || data.Items.Count <= PageSize) return;
             // Precision wheels can send multiple fractions of one detent.
             int now = Environment.TickCount;
             if (unchecked((uint)(now - lastWheel)) > 400 || Math.Sign(e.Delta) != Math.Sign(wheelDelta))
@@ -162,19 +171,84 @@ namespace FloatDesk
             Draw();
         }
 
+        void CancelHistory()
+        {
+            if (history == null) return;
+            history.Cancel();
+            history.Dispose();
+            history = null;
+        }
+
+        public void ExitHistory()
+        {
+            if (history == null) return;
+            CancelHistory();
+            Draw();
+        }
+
+        void ShowHistory()
+        {
+            CancelHistory();
+            history = new CancellationTokenSource();
+            var cancel = history.Token;
+            int capacity = PageSize;
+            Display(null, status: "正在读取历史记录…");
+            // The shell icon worker already runs in an STA. Ignore late results after
+            // a toggle, dismissal or a change to the grid capacity.
+            iconQueue.Add(delegate {
+                if (cancel.IsCancellationRequested) return;
+                List<Entry> items;
+                try { items = readHistory(capacity, cancel); }
+                catch (Exception) { items = null; }
+                Host.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (cancel.IsCancellationRequested) return;
+                    if (items == null)
+                        Display(null, status: "无法读取历史记录", hint: "请稍后重新打开历史记录");
+                    else if (items.Count == 0)
+                        Display(null, status: "暂无最近打开的项目", hint: "Windows 记录的本地文件和文件夹会显示在这里");
+                    else
+                        Display(items);
+                }));
+            });
+        }
+
         void Draw()
         {
             int count = data.Items.Count;
             int pages = Math.Max(1, (count + PageSize - 1) / PageSize);
             page = Math.Min(page, pages - 1);
-            bool empty = count == 0;
-            Get<Grid>("Empty").Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-            Get<Border>("Badge").Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            Display(count == 0 ? null : data.Items.Skip(FirstVisible).Take(PageSize),
+                pages > 1 ? (page + 1) + " / " + pages : "");
+        }
+
+        void Display(IEnumerable<Entry> items, string badge = "", string status = "", string hint = "")
+        {
+            bool empty = items == null, recent = history != null;
+            var button = Get<Button>("History");
+            button.ToolTip = recent ? "返回快捷方式" : "历史记录 · 最近打开的文件和文件夹";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button, recent ? "已打开" : "已关闭");
+            if (recent)
+            {
+                button.SetResourceReference(Button.ForegroundProperty, "Accent");
+                button.SetResourceReference(Button.BackgroundProperty, "Hover");
+            }
+            else
+            {
+                button.ClearValue(Button.ForegroundProperty);
+                button.ClearValue(Button.BackgroundProperty);
+            }
+            Get<Grid>("Empty").Visibility = empty && !recent ? Visibility.Visible : Visibility.Collapsed;
+            Get<Viewbox>("HistoryMessage").Visibility = empty && recent ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("HistoryStatus").Text = status;
+            Get<TextBlock>("HistoryHint").Text = hint;
+            Get<Border>("Badge").Visibility = badge.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             Get<Grid>("Shelf").Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-            Get<TextBlock>("Count").Text = pages > 1 ? (page + 1) + " / " + pages : count.ToString();
+            Get<TextBlock>("Count").Text = badge;
             wheelDelta = 0;
+            pressed = null;
             tiles.Children.Clear();
-            foreach (var item in data.Items.Skip(FirstVisible).Take(PageSize)) tiles.Children.Add(Tile(item));
+            if (empty) return;
+            foreach (var item in items) tiles.Children.Add(Tile(item));
         }
 
         Button Tile(Entry item)
@@ -197,6 +271,7 @@ namespace FloatDesk
             button.MouseEnter += delegate { Zoom(scale, 1.12); };
             button.MouseLeave += delegate { Zoom(scale, 1); };
             button.Click += delegate { Try(() => Launch(item)); };
+            if (history != null) return button;
             button.ContextMenu = Menu(item);
             button.PreviewMouseLeftButtonDown += (s,e) => { pressed = button; down = e.GetPosition(Host); };
             button.PreviewMouseLeftButtonUp += (s,e) => pressed = null;
@@ -227,12 +302,16 @@ namespace FloatDesk
             BitmapSource cached;
             if (cache.TryGetValue(item.Id, out cached)) { show(cached); return; }
             string path = data.Target(item);
+            var cancel = history == null ? CancellationToken.None : history.Token;
             iconQueue.Add(delegate {
+                if (cancel.IsCancellationRequested) return;
                 BitmapSource bitmap;
                 try { bitmap = Desktop.Icon(path); }
                 catch (Exception) { return; } // Keep the letter tile if a shell extension fails.
                 Host.Dispatcher.BeginInvoke(new Action(delegate {
-                    if (data.Items.Contains(item)) { cache[item.Id] = bitmap; show(bitmap); }
+                    if (cancel.IsCancellationRequested) return;
+                    if (!cancel.CanBeCanceled && data.Items.Contains(item)) cache[item.Id] = bitmap;
+                    show(bitmap);
                 }));
             });
         }
@@ -267,7 +346,8 @@ namespace FloatDesk
         {
             string path = data.Target(item);
             if (!File.Exists(path) && !Directory.Exists(path))
-                throw new FileNotFoundException("文件已移动或删除，请重新添加。\n" + item.Source);
+                throw new FileNotFoundException((history == null ? "文件已移动或删除，请重新添加。" :
+                    "项目已移动或删除，请重新打开历史记录。") + "\n" + item.Source);
             var info = new ProcessStartInfo(path) { UseShellExecute = true };
             if (!item.IsShortcut && File.Exists(path)) info.WorkingDirectory = Path.GetDirectoryName(path);
             using (Process.Start(info)) { }

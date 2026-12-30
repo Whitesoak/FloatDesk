@@ -45,7 +45,7 @@ namespace FloatDesk
             for (int i=12; i<=28; i++)
             {
                 var rgba = new FormatConvertedBitmap(check.Frames[i],PixelFormats.Bgra32,null,0);
-                // Look for the bright logo and wordmark, independent of the translucent tint.
+                // Look for the bright logo, independent of the translucent tint.
                 byte[] px = new byte[128*27*4];
                 rgba.CopyPixels(new Int32Rect(121,78,128,27),px,128*4,0);
                 int bright = 0;

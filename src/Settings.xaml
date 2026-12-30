@@ -336,6 +336,8 @@
                 <TextBlock Style="{StaticResource Detail}" Text="悬停日期下沿或屏幕右下角展开。移出面板、按 Esc 或点 − 收起。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="添加与打开"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点 ＋ 多选文件，或拖着快捷方式、应用、文件或文件夹到日期下沿，展开后放入。单击图标打开。"/>
+                <TextBlock Style="{StaticResource Topic}" Text="历史记录"/>
+                <TextBlock Style="{StaticResource Detail}" Text="点齿轮右侧的时钟查看最近打开的本地文件和文件夹。随外观网格显示一页，再点一次返回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>
                 <TextBlock Style="{StaticResource Detail}" Text="页内拖动排序。右键可移到最前或移除，保留原文件。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="网格与翻页"/>

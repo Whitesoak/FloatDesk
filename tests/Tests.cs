@@ -27,6 +27,11 @@ namespace FloatDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            if (Path.GetFileName(typeof(Tests).Assembly.Location) == "HistoryProbe.exe")
+            {
+                File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "history.ok"), args.Length.ToString());
+                return 0;
+            }
             if (args.Length == 1 && args[0] == "--update-network") return CheckUpdateNetwork();
             if (args.Length == 2 && args[0] == "--update-probe") return UpdateProbe(args[1]);
             if (args.Length == 1 && args[0] == "--game-probe")
@@ -50,6 +55,7 @@ namespace FloatDesk
                 StyleStorage();
                 GameDetection();
                 UpdateTests();
+                HistoryTests();
                 var library = Library.Load(Path.Combine(folder, "profile"));
                 if (args.Contains("--desktop")) Smoke(library);
                 else Panels(library, args.Contains("--preview"));
@@ -187,6 +193,8 @@ namespace FloatDesk
             var tiles = (UniformGrid)host.FindName("Tiles");
             Check(tiles.Children.Count == samples.Length && tiles.Rows == 3 && tiles.Columns == 4 &&
                 host.FindName("Pages")==null && host.FindName("Hint")==null, "default 4 by 3 grid without instructions");
+            Check(((Border)host.FindName("Badge")).Visibility == Visibility.Collapsed &&
+                ((TextBlock)host.FindName("Count")).Text == "", "single page has no item count");
             Console.WriteLine("Shell icons: {0}", tiles.Children.OfType<Button>().Count(b =>
                 ((Grid)((StackPanel)((Viewbox)b.Content).Child).Children[0]).Children[0] is Image));
             Save(Render(host,424,452,144),"panel");
@@ -210,7 +218,8 @@ namespace FloatDesk
             shelf.Import(more);
             Arrange(host,452);
             var badge = (TextBlock)host.FindName("Count");
-            Check(tiles.Rows == 3 && badge.Text == "2 / 2", "page on import");
+            Check(tiles.Rows == 3 && badge.Text == "2 / 2" &&
+                ((Border)host.FindName("Badge")).Visibility == Visibility.Visible, "page on import");
             Wheel(shelf,-120);
             Check(badge.Text == "2 / 2","wheel stops on last page");
             Wheel(shelf,120);
@@ -262,9 +271,12 @@ namespace FloatDesk
             Check(window.IsVisible && window.Topmost && !window.ShowActivated && r.Right == desk.Work.Right &&
                 r.Bottom == desk.Screen.Bottom && r.Width == desk.Px(424), "visible topmost window placement");
             ExerciseSettings(window,library,desk);
+            Press((Grid)window.Content, "History");
             ((Button)((Grid)window.Content).FindName("Minimize")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump(420);
             Check(!window.IsVisible, "minimize finishes");
+            Check(((Grid)((Grid)window.Content).FindName("Empty")).Visibility == Visibility.Visible,
+                "dismissal clears recent items and restores the shortcut view");
             Check(((Border)((Grid)window.Content).FindName("ImagePlane")).Background == null,
                 "release glass backdrop on hide");
             window.Observe(away);
@@ -318,6 +330,7 @@ namespace FloatDesk
             window.Close();
             GameDesktop(desk,cursor,away);
             LinkLaunch(library);
+            HistoryLaunch();
         }
 
         [DllImport("user32.dll", CharSet=CharSet.Unicode)]

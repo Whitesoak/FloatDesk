@@ -43,6 +43,7 @@
             <Setter Property="StrokeEndLineCap" Value="Round"/>
             <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
         </Style>
+        <Geometry x:Key="HistoryGlyph">M 2,3.5 V 8 H 6.5 M 2,8 A 8.5,8.5 0 1 1 3.3,15 M 10.5,5.8 V 10.6 L 13.9,12.7</Geometry>
         <LinearGradientBrush x:Key="Mint" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#ABF6E2" Offset="0"/>
             <GradientStop Color="#60D3DA" Offset="1"/>
@@ -73,7 +74,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Viewbox StretchDirection="DownOnly" Margin="6,0,5,0" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Canvas Width="26" Height="26" Margin="0,0,9,0">
+                    <Canvas Width="26" Height="26">
                         <Rectangle Canvas.Left="1" Canvas.Top="3" Width="10" Height="10" RadiusX="3" RadiusY="3" Fill="#AEC1FF"/>
                         <Rectangle Canvas.Left="14" Canvas.Top="1" Width="10" Height="10" RadiusX="3" RadiusY="3" Fill="{StaticResource Mint}" RenderTransformOrigin=".5,.5">
                             <Rectangle.RenderTransform><RotateTransform Angle="13"/></Rectangle.RenderTransform>
@@ -81,7 +82,6 @@
                         <Rectangle Canvas.Left="1" Canvas.Top="16" Width="10" Height="9" RadiusX="3" RadiusY="3" Fill="#7C95E9"/>
                         <Rectangle Canvas.Left="14" Canvas.Top="16" Width="10" Height="9" RadiusX="3" RadiusY="3" Fill="#ADBFFF"/>
                     </Canvas>
-                    <TextBlock Text="FloatDesk" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <Border x:Name="Badge" Background="{DynamicResource Chip}" CornerRadius="9" Padding="6,1" Margin="9,2,0,0" VerticalAlignment="Center">
                         <Viewbox StretchDirection="DownOnly" MaxWidth="53">
                             <TextBlock x:Name="Count" FontSize="12" Foreground="{DynamicResource Muted}" TextAlignment="Center"/>
@@ -103,6 +103,12 @@
                             <Path Style="{StaticResource Stroke}" StrokeThickness="1.75"
                                   Data="M 9.8,2 L 14.2,2 14.9,4.6 16.4,5.5 19,4.9 21.2,8.7 19.3,10.7 19.3,13.3 21.2,15.3 19,19.1 16.4,18.5 14.9,19.4 14.2,22 9.8,22 9.1,19.4 7.6,18.5 5,19.1 2.8,15.3 4.7,13.3 4.7,10.7 2.8,8.7 5,4.9 7.6,5.5 9.1,4.6 Z M 15.5,12 A 3.5,3.5 0 1 1 8.5,12 A 3.5,3.5 0 1 1 15.5,12"/>
                         </Viewbox>
+                    </Button>
+                    <Button x:Name="History" Style="{StaticResource Action}"
+                            AutomationProperties.Name="历史记录" Margin="0,0,4,0" Padding="5">
+                        <Grid Width="21" Height="21">
+                            <Path Style="{StaticResource Stroke}" StrokeThickness="1.65" Data="{StaticResource HistoryGlyph}"/>
+                        </Grid>
                     </Button>
                     <Button x:Name="GameMode" Style="{StaticResource Action}" ToolTip="开启游戏模式"
                             AutomationProperties.Name="游戏模式" Margin="0,0,5,0" Padding="0">
@@ -159,6 +165,17 @@
                     </StackPanel>
                     </Viewbox>
                 </Grid>
+                <Viewbox Grid.Row="1" x:Name="HistoryMessage" Visibility="Collapsed" StretchDirection="DownOnly" Margin="8">
+                    <StackPanel>
+                        <Viewbox Width="40" Height="40" Margin="0,0,0,14">
+                            <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.3" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="{StaticResource HistoryGlyph}"/>
+                        </Viewbox>
+                        <TextBlock x:Name="HistoryStatus" FontSize="16" FontWeight="SemiBold" TextAlignment="Center"/>
+                        <TextBlock x:Name="HistoryHint" FontSize="13" TextAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,7,0,0"/>
+                    </StackPanel>
+                </Viewbox>
                 <Grid Grid.Row="1" x:Name="Shelf" Visibility="Collapsed">
                     <UniformGrid x:Name="Tiles" Columns="4" Rows="3"/>
                 </Grid>

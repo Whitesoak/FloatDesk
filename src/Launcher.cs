@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -384,6 +384,7 @@ namespace FloatDesk
         void HidePanel()
         {
             Hide();
+            shelf.ExitHistory();
             shelf.Glass.Clear();
             active = null;
             dwell = -1;
