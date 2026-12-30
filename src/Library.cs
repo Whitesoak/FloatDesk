@@ -132,17 +132,32 @@ namespace FloatDesk
             catch { Style = previous; Game = previousGame; throw; }
         }
 
+        // Preview and commit must reserve the same number of slots, including for mixed batches.
+        internal IEnumerable<string> NewPaths(IEnumerable<string> paths)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in Items)
+            {
+                seen.Add(item.Source);
+                if (item.IsShortcut) seen.Add(Target(item));
+            }
+            foreach (string path in paths)
+            {
+                string source = Path.GetFullPath(path);
+                if (seen.Add(source)) yield return source;
+            }
+        }
+
         // Keep shell link arguments, working directory, icons and other metadata intact.
-        public int Add(IEnumerable<string> paths)
+        public int Add(IEnumerable<string> paths, int index = -1)
         {
             int before = Items.Count;
+            if (index < 0 || index > before) index = before;
+            var batch = new List<Entry>();
             try
             {
-                foreach (string path in paths)
+                foreach (string source in NewPaths(paths))
                 {
-                    string source = Path.GetFullPath(path);
-                    if (Items.Any(i => String.Equals(i.Source, source, StringComparison.OrdinalIgnoreCase)
-                        || String.Equals(Target(i), source, StringComparison.OrdinalIgnoreCase))) continue;
                     bool folder = Directory.Exists(source);
                     if (!folder && !File.Exists(source)) throw new FileNotFoundException("找不到文件 " + source);
                     string name = folder ? new DirectoryInfo(source).Name : Path.GetFileNameWithoutExtension(source);
@@ -153,15 +168,17 @@ namespace FloatDesk
                         Directory.CreateDirectory(Path.Combine(root, "Links"));
                         File.Copy(source, Target(entry));
                     }
-                    Items.Add(entry);
+                    batch.Add(entry);
                 }
-                if (Items.Count > before) Save();
-                return Items.Count - before;
+                if (batch.Count == 0) return 0;
+                Items.InsertRange(index, batch);
+                Save();
+                return batch.Count;
             }
             catch
             {
-                foreach (var item in Items.Skip(before)) DeleteCopy(item);
-                Items.RemoveRange(before, Items.Count - before);
+                if (Items.Count > before) Items.RemoveRange(index, Items.Count - before);
+                foreach (var item in batch) DeleteCopy(item);
                 throw;
             }
         }

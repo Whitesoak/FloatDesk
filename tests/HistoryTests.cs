@@ -128,6 +128,14 @@ namespace FloatDesk
             Click(shelf, "History");
             wait();
             Check(((Entry)((Button)tiles.Children[0]).Tag).Source == paths.Last(), "reopen refreshes recent items");
+            DragEvent(shelf, DragDrop.PreviewDragEnterEvent, new Point(15,15), files);
+            Check(tiles.Children.Count == 2 && ((Button)tiles.Children[0]).Tag == library.Items[15],
+                "file drag over history previews insertion on the shortcut page");
+            DragEvent(shelf, DragDrop.PreviewDragLeaveEvent, new Point(15,15), files);
+            Pump(30);
+            wait();
+            Check(tiles.Children.Count == 15 && ((Entry)((Button)tiles.Children[0]).Tag).Source == paths.Last(),
+                "cancelled external drag returns to history");
             shelf.Import(new[] { files });
             Check(library.Items.Count == 18 && ((Button)tiles.Children[2]).Tag == library.Items.Last(),
                 "import from history returns to the newly added shortcut");

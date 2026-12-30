@@ -56,6 +56,7 @@ namespace FloatDesk
                 GameDetection();
                 UpdateTests();
                 HistoryTests();
+                DragTests();
                 var library = Library.Load(Path.Combine(folder, "profile"));
                 if (args.Contains("--desktop")) Smoke(library);
                 else Panels(library, args.Contains("--preview"));

@@ -339,7 +339,7 @@
                 <TextBlock Style="{StaticResource Topic}" Text="历史记录"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点齿轮右侧的时钟查看最近打开的本地文件和文件夹。随外观网格显示一页，再点一次返回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>
-                <TextBlock Style="{StaticResource Detail}" Text="页内拖动排序。右键可移到最前或移除，保留原文件。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="拖动图标或拖入新文件时，其他图标会自动让位。松手插入，按 Esc 取消。右键可移到最前或移除。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="网格与翻页"/>
                 <TextBlock Style="{StaticResource Detail}" Text="默认 4 × 3。滚轮向下翻页，向上翻回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="尺寸与玻璃效果"/>

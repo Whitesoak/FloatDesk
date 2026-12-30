@@ -176,9 +176,10 @@
                         <TextBlock x:Name="HistoryHint" FontSize="13" TextAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,7,0,0"/>
                     </StackPanel>
                 </Viewbox>
-                <Grid Grid.Row="1" x:Name="Shelf" Visibility="Collapsed">
+                <Grid Grid.Row="1" x:Name="Shelf" Visibility="Collapsed" Background="Transparent">
                     <UniformGrid x:Name="Tiles" Columns="4" Rows="3"/>
                 </Grid>
+                <Canvas Grid.Row="1" x:Name="DragLayer" IsHitTestVisible="False"/>
             </Grid>
         </Border>
         <Border x:Name="DropGuide" Visibility="Collapsed" Margin="1" CornerRadius="22" BorderThickness="2"

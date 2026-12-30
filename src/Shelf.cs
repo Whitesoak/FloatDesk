@@ -23,6 +23,10 @@ namespace FloatDesk
         public int FirstVisible { get { return page * PageSize; } }
         readonly Library data;
         readonly UniformGrid tiles;
+        readonly Canvas dragLayer;
+        DragPreview preview;
+        string[] incoming;
+        bool leaving, returnToHistory;
         readonly Func<int, CancellationToken, List<Entry>> readHistory;
         CancellationTokenSource history;
         readonly Dictionary<Guid, BitmapSource> cache = new Dictionary<Guid, BitmapSource>();
@@ -47,6 +51,7 @@ namespace FloatDesk
             Face = Get<Grid>("Face");
             Glass = new Glass(Host);
             tiles = Get<UniformGrid>("Tiles");
+            dragLayer = Get<Canvas>("DragLayer");
             Get<Button>("Settings").Click += delegate { Dialog(Configure); };
             Get<Button>("History").Click += delegate {
                 if (history == null) ShowHistory();
@@ -59,9 +64,11 @@ namespace FloatDesk
             Get<Button>("Browse").Click += delegate { Browse(); };
             Host.PreviewMouseWheel += Scroll;
             Host.AllowDrop = true;
+            Host.PreviewDragEnter += Over;
             Host.PreviewDragOver += Over;
             Host.PreviewDrop += Drop;
-            Host.PreviewDragLeave += (s,e) => Guide(false);
+            Host.PreviewDragLeave += Leave;
+            Host.IsVisibleChanged += delegate { if (!Host.IsVisible) EndPreview(false); };
             var worker = new Thread(delegate() {
                 foreach (var load in iconQueue.GetConsumingEnumerable()) load();
             });
@@ -144,17 +151,25 @@ namespace FloatDesk
 
         public void Import(string[] files)
         {
-            Try(delegate {
-                int added = data.Add(files);
-                if (added > 0) page = (data.Items.Count - 1) / PageSize;
-                CancelHistory();
-                Draw();
-            });
+            Try(() => Insert(files, -1));
+        }
+
+        void Insert(string[] files, int index, BitmapSource firstIcon = null, string firstPath = null)
+        {
+            int added = data.Add(files, index);
+            if (added > 0)
+            {
+                page = (index < 0 ? data.Items.Count - 1 : index) / PageSize;
+                var first = data.Items[index < 0 ? data.Items.Count - added : index];
+                if (firstIcon != null && first.Source == firstPath) cache[first.Id] = firstIcon;
+            }
+            CancelHistory();
+            Draw();
         }
 
         void Scroll(object sender, MouseWheelEventArgs e)
         {
-            if (Busy || e.Delta == 0) return;
+            if (Busy || preview != null || e.Delta == 0) return;
             e.Handled = true;
             if (history != null || data.Items.Count <= PageSize) return;
             // Precision wheels can send multiple fractions of one detent.
@@ -282,12 +297,17 @@ namespace FloatDesk
                     Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 pressed = null;
                 button.ReleaseMouseCapture();
-                dragging = item;
-                Busy = true;
-                try { DragDrop.DoDragDrop(button, new DataObject("FloatDesk.Entry", item.Id.ToString()), DragDropEffects.Move); }
-                finally { dragging = null; Busy = false; }
+                Drag(item, () => DragDrop.DoDragDrop(button, new DataObject("FloatDesk.Entry", item.Id.ToString()), DragDropEffects.Move));
             };
             return button;
+        }
+
+        internal void Drag(Entry item, Action run)
+        {
+            dragging = item;
+            Busy = true;
+            try { run(); }
+            finally { EndPreview(false); dragging = null; Busy = false; }
         }
 
         void LoadIcon(Entry item, Grid target)
@@ -354,44 +374,120 @@ namespace FloatDesk
             if (Collapse != null) Collapse();
         }
 
-        void Guide(bool show) { Get<Border>("DropGuide").Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
-
-        internal int DropIndex(Point pos)
+        internal int DropIndex(Point pos, bool insert = false)
         {
             int columns = tiles.Columns, rows = tiles.Rows;
-            double width = tiles.ActualWidth, height = tiles.ActualHeight;
+            double width = dragLayer.ActualWidth, height = dragLayer.ActualHeight;
             if (pos.X < 0 || pos.Y < 0 || pos.X >= width || pos.Y >= height) return -1;
             int col = (int)(columns * pos.X / width);
             int row = (int)(rows * pos.Y / height);
-            return Math.Min(data.Items.Count - 1, FirstVisible + columns * row + col);
+            return Math.Min(data.Items.Count - (insert ? 0 : 1), FirstVisible + columns * row + col);
+        }
+
+        void Leave(object sender, DragEventArgs e)
+        {
+            // WPF also sends leave/enter pairs when a child changes under the pointer.
+            leaving = true;
+            Host.Dispatcher.BeginInvoke(new Action(delegate { if (leaving) EndPreview(true); }));
+        }
+
+        void EndPreview(bool cancelled)
+        {
+            leaving = false;
+            incoming = null;
+            if (preview != null)
+            {
+                preview.Clear();
+                preview = null;
+                Get<Grid>("Empty").Opacity = 1;
+                Get<Border>("DropGuide").Visibility = Visibility.Collapsed;
+            }
+            if (returnToHistory && cancelled) ShowHistory();
+            returnToHistory = false;
+        }
+
+        void BeginPreview()
+        {
+            bool external = dragging == null;
+            if (external && history != null)
+            {
+                returnToHistory = true;
+                ExitHistory();
+            }
+            int from = external ? -1 : data.Items.IndexOf(dragging) - FirstVisible;
+            string name = external ? Path.GetFileName(incoming[0]) : dragging.Name;
+            preview = new DragPreview(tiles, dragLayer, from, external ? incoming.Length : 1, name);
+            Get<Grid>("Empty").Opacity = 0;
+            if (external) Get<Border>("DropGuide").Visibility = Visibility.Visible;
+            BitmapSource icon;
+            if (!external && cache.TryGetValue(dragging.Id, out icon)) { preview.SetIcon(icon); return; }
+            string path = external ? incoming[0] : data.Target(dragging);
+            var current = preview;
+            iconQueue.Add(delegate {
+                BitmapSource image;
+                try { image = Desktop.Icon(path); }
+                catch (Exception) { return; }
+                Host.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (preview == current) current.SetIcon(image);
+                }));
+            });
         }
 
         void Over(object sender, DragEventArgs e)
         {
-            bool external = dragging == null && e.Data.GetDataPresent(DataFormats.FileDrop);
-            e.Effects = dragging != null ? DragDropEffects.Move : external ? DragDropEffects.Copy : DragDropEffects.None;
-            Guide(external);
+            leaving = false;
             e.Handled = true;
+            e.Effects = DragDropEffects.None;
+            bool external = dragging == null;
+            if (external && incoming == null)
+            {
+                if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                try
+                {
+                    var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                    if (files == null) return;
+                    incoming = data.NewPaths(files).ToArray();
+                }
+                catch (Exception) { return; }
+            }
+            if (external && incoming.Length == 0) return;
+            Point pos = e.GetPosition(dragLayer);
+            if (preview == null) BeginPreview();
+            int index = DropIndex(pos, external);
+            preview.Move(pos, index < 0 ? -1 : index - FirstVisible);
+            if (external) e.Effects = DragDropEffects.Copy;
+            else if (index >= 0) e.Effects = DragDropEffects.Move;
         }
 
         void Drop(object sender, DragEventArgs e)
         {
-            Guide(false);
             e.Handled = true;
-            if (dragging != null)
+            e.Effects = DragDropEffects.None;
+            bool external = dragging == null;
+            int index = DropIndex(e.GetPosition(dragLayer), external);
+            var land = preview == null || index < 0 ? null : preview.Landing();
+            var firstIcon = preview == null ? null : preview.Icon;
+            string firstPath = incoming == null ? null : incoming.FirstOrDefault();
+            EndPreview(false);
+            if (!external)
             {
-                int to = DropIndex(e.GetPosition(tiles));
-                if (to < 0) return;
-                Try(delegate { data.Move(dragging, to); Draw(); });
-                e.Effects = DragDropEffects.Move;
+                if (index < 0) return;
+                Try(delegate {
+                    data.Move(dragging, index);
+                    Draw();
+                    if (land != null) land();
+                    e.Effects = DragDropEffects.Move;
+                });
             }
             else if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 Try(delegate {
                     var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-                    if (files != null) Import(files);
+                    if (files == null || files.Length == 0) return;
+                    Insert(files, index, firstIcon, firstPath);
+                    if (land != null) land();
+                    e.Effects = DragDropEffects.Copy;
                 });
-                e.Effects = DragDropEffects.Copy;
             }
         }
     }
