@@ -35,7 +35,7 @@ namespace FloatDesk
         const int DialogWidth = 396, DialogHeight = 586, HelpHeight = 666;
 
         public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null,
-            GameOptions game = null, UpdateMonitor updates = null)
+            GameOptions game = null, UpdateMonitor updates = null, GeneralSettings general = null)
         {
             this.desk = desk;
             this.preview = preview;
@@ -91,20 +91,34 @@ namespace FloatDesk
             swatches = Get<UniformGrid>("Swatches");
             for (int i = 0; i <= colors.Length; i++) AddSwatch(i);
             hex.Click += delegate { Pick(); };
+            Get<RadioButton>("AppearanceTab").Checked += delegate { SelectSection("Editor"); };
+            Get<RadioButton>("GeneralTab").Checked += delegate { SelectSection("GeneralEditor"); };
+            Get<RadioButton>("GameTab").Checked += delegate { SelectSection("GameEditor"); };
+            SetupGeneral(general ?? new GeneralSettings());
             SetupGame(game ?? new GameOptions());
             Get<Button>("Reset").Click += delegate {
                 if (Get<RadioButton>("GameTab").IsChecked == true) SetGame(new GameOptions());
+                else if (Get<RadioButton>("GeneralTab").IsChecked == true) SetGeneral(new GeneralSettings());
                 else Set(new Appearance());
             };
             Get<Button>("Cancel").Click += delegate { Close(); };
-            Get<Button>("Save").Click += delegate {
+            RoutedEventHandler save = delegate {
                 if (gameDraft.Trigger == GameTrigger.Programs) AddTypedProgram();
                 DialogResult = true;
             };
+            Get<Button>("Save").Click += save;
+            Get<Button>("ReturnToPanel").Click += save;
             scale.ValueChanged += delegate { Update(); };
             transparency.ValueChanged += delegate { Update(); };
             frost.ValueChanged += delegate { Update(); };
             Set(initial.Copy());
+        }
+
+        void SelectSection(string name)
+        {
+            foreach (string section in new[] { "Editor", "GeneralEditor", "GameEditor" })
+                Get<StackPanel>(section).Visibility = section == name ? Visibility.Visible : Visibility.Collapsed;
+            Get<ScrollViewer>("Body").ScrollToTop();
         }
 
         public void Locate(Desktop desk)

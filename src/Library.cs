@@ -107,12 +107,7 @@ namespace FloatDesk
 
         public void Preferences(int delay, bool animate)
         {
-            int previous = Delay;
-            bool motion = Animate;
-            Delay = delay;
-            Animate = animate;
-            try { Save(); }
-            catch { Delay = previous; Animate = motion; throw; }
+            SetSettings(Style, Game, delay, animate);
         }
 
         public void SetAppearance(Appearance next)
@@ -120,16 +115,27 @@ namespace FloatDesk
             SetSettings(next, Game);
         }
 
-        public void SetSettings(Appearance next, GameOptions game)
+        public void SetSettings(Appearance next, GameOptions game, int? delay = null, bool? animate = null)
         {
             Appearance previous = Style;
             var previousGame = Game;
+            int previousDelay = Delay;
+            bool previousAnimation = Animate;
             Style = next.Copy();
             Style.Normalize();
             Game = game.Copy();
             Game.Normalize();
+            Delay = Math.Max(0, Math.Min(1500, delay ?? Delay));
+            Animate = animate ?? Animate;
             try { Save(); }
-            catch { Style = previous; Game = previousGame; throw; }
+            catch
+            {
+                Style = previous;
+                Game = previousGame;
+                Delay = previousDelay;
+                Animate = previousAnimation;
+                throw;
+            }
         }
 
         // Preview and commit must reserve the same number of slots, including for mixed batches.

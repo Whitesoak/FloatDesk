@@ -130,23 +130,24 @@ namespace FloatDesk
             try { task(); }
             catch (Exception e)
             {
+                bool wasBusy = Busy;
                 Busy = true;
                 try { MessageBox.Show(Window.GetWindow(Host), e.Message, "FloatDesk", MessageBoxButton.OK, MessageBoxImage.Warning); }
-                finally { Busy = false; }
+                finally { Busy = wasBusy; }
             }
         }
 
-        public void Browse()
+        public void Browse(Window owner = null)
         {
+            bool wasBusy = Busy;
             Busy = true;
             try
             {
                 var picker = new Microsoft.Win32.OpenFileDialog { Title = "添加到 FloatDesk",
                     DereferenceLinks = false, Multiselect = true, Filter = "所有文件|*.*" };
-                var owner = Window.GetWindow(Host);
-                if (picker.ShowDialog(owner) == true) Import(picker.FileNames);
+                if (picker.ShowDialog(owner ?? Window.GetWindow(Host)) == true) Import(picker.FileNames);
             }
-            finally { Busy = false; }
+            finally { Busy = wasBusy; }
         }
 
         public void Import(string[] files)

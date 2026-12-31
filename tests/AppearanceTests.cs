@@ -148,6 +148,25 @@ namespace FloatDesk
                 Save(result,name);
             };
             saveScene("appearance");
+            ((RadioButton)grid.FindName("GeneralTab")).IsChecked = true;
+            grid.Measure(new Size(settings.Width,settings.Height));
+            grid.Arrange(new Rect(0,0,settings.Width,settings.Height));
+            saveScene("general");
+            Check(((ScrollViewer)grid.FindName("Body")).ScrollableHeight < 1,
+                "all general settings and commands fit at the default size");
+            ((CheckBox)grid.FindName("GameSwitch")).IsChecked = true;
+            ((CheckBox)grid.FindName("AnimationSwitch")).IsChecked = false;
+            ((CheckBox)grid.FindName("StartupSwitch")).IsChecked = true;
+            ((RadioButton)((UniformGrid)grid.FindName("DelayOptions")).Children[0]).IsChecked = true;
+            ((RadioButton)grid.FindName("AppearanceTab")).IsChecked = true;
+            ((RadioButton)grid.FindName("GeneralTab")).IsChecked = true;
+            var edited = settings.GeneralResult;
+            Check(edited.Delay == 0 && edited.Startup == true && !edited.Animate && edited.GameActive,
+                "switching tabs preserves pending general changes");
+            Press(grid,"Reset");
+            var defaults = settings.GeneralResult;
+            Check(defaults.Delay == 150 && defaults.Startup == false && defaults.Animate && !defaults.GameActive,
+                "general reset restores tray defaults");
             GameEditor(settings);
             shelf.ShowGameMode(true,true);
             saveScene("game");

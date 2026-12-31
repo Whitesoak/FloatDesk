@@ -7,12 +7,13 @@
         <Style x:Key="Section" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Foreground" Value="#BECEE6"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Tab" CornerRadius="8" Padding="15,0" Background="Transparent">
-                            <ContentPresenter VerticalAlignment="Center"/>
+                        <Border x:Name="Tab" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -22,6 +23,47 @@
                                 <Setter TargetName="Tab" Property="Background" Value="#294955"/>
                                 <Setter Property="Foreground" Value="{StaticResource Mint}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Switch" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#F2F6FF"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Row" Padding="12,7" CornerRadius="11" Background="#0CFFFFFF"
+                                BorderThickness="1" BorderBrush="#20FFFFFF">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" x:Name="Track" Width="38" Height="22"
+                                        Margin="10,0,0,0" CornerRadius="11" Background="#56647C">
+                                    <Ellipse x:Name="Knob" Width="16" Height="16" Margin="3,0"
+                                             HorizontalAlignment="Left" Fill="White"/>
+                                </Border>
+                                <StackPanel>
+                                    <ContentPresenter TextElement.FontWeight="SemiBold"/>
+                                    <TextBlock Text="{TemplateBinding Tag}" Foreground="#BCCCE1" FontSize="12"
+                                               Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{StaticResource Mint}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="#133C3B"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#18FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Mint}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Row" Property="Opacity" Value=".55"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -212,6 +254,7 @@
                 <Border x:Name="Sections" Background="#151D2C" HorizontalAlignment="Center" CornerRadius="10" Padding="2">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="AppearanceTab" Style="{StaticResource Section}" Content="外观" IsChecked="True"/>
+                        <RadioButton x:Name="GeneralTab" Style="{StaticResource Section}" Content="常规"/>
                         <RadioButton x:Name="GameTab" Style="{StaticResource Section}" Content="游戏模式"/>
                     </StackPanel>
                 </Border>
@@ -284,9 +327,34 @@
                 <Grid><TextBlock Text="磨砂强度"/><TextBlock x:Name="FrostValue" Style="{StaticResource ValueLabel}"/></Grid>
                 <Slider x:Name="Frost" Minimum="0" Maximum="100" TickFrequency="1" Margin="0,2,0,0"/>
             </StackPanel>
+            <StackPanel x:Name="GeneralEditor" Visibility="Collapsed">
+                <Grid>
+                    <TextBlock FontWeight="SemiBold" Text="悬停时间"/>
+                    <TextBlock x:Name="DelayLabel" Style="{StaticResource ValueLabel}"/>
+                </Grid>
+                <TextBlock Foreground="#BCCCE1" FontSize="12" Margin="0,4,0,0" Text="鼠标移到日期下沿或屏幕右下角后，等待多久展开"/>
+                <Border Background="#151D2C" CornerRadius="10" Padding="3" Margin="0,8,0,12">
+                    <UniformGrid x:Name="DelayOptions" Rows="1" Height="31"/>
+                </Border>
+                <CheckBox x:Name="AnimationSwitch" Style="{StaticResource Switch}" Content="神奇效果"
+                          Tag="展开和收起面板时播放动画"/>
+                <CheckBox x:Name="StartupSwitch" Style="{StaticResource Switch}" Content="开机自启"
+                          Tag="登录 Windows 后自动驻留托盘" Margin="0,8,0,8"/>
+                <CheckBox x:Name="GameSwitch" Style="{StaticResource Switch}" Content="游戏模式"
+                          Tag="本次运行暂停悬停，单击托盘图标仍可展开"/>
+                <Border Background="#20FFFFFF" Height="1" Margin="0,12,0,9"/>
+                <TextBlock FontWeight="SemiBold" Text="快捷操作" Margin="0,0,0,6"/>
+                <UniformGrid Rows="2" Columns="2" Margin="-4,0,-4,0">
+                    <Button x:Name="ReturnToPanel" Content="保存并返回面板" Background="#14FFFFFF" Margin="4" Height="33"
+                            IsEnabled="{Binding IsEnabled, ElementName=Save}"/>
+                    <Button x:Name="GeneralAdd" Content="添加应用或文件…" Background="#14FFFFFF" Margin="4"/>
+                    <Button x:Name="GeneralHelp" Content="使用帮助" Background="#14FFFFFF" Margin="4" Height="33"/>
+                    <Button x:Name="GeneralExit" Content="退出 FloatDesk" Foreground="#FFBDB6" Background="#14FFFFFF" Margin="4"/>
+                </UniformGrid>
+            </StackPanel>
             <StackPanel x:Name="GameEditor" Visibility="Collapsed">
                 <TextBlock FontWeight="SemiBold" Margin="0,0,0,9" Text="游戏模式自动检测"/>
-                <RadioButton x:Name="ManualOnly" Style="{StaticResource TriggerChoice}" Content="不自动开启" Tag="仅通过面板上的手柄或托盘菜单切换。"/>
+                <RadioButton x:Name="ManualOnly" Style="{StaticResource TriggerChoice}" Content="不自动开启" Tag="通过手柄、托盘菜单或常规设置切换。"/>
                 <RadioButton x:Name="OnFullscreen" Style="{StaticResource TriggerChoice}" Content="全屏时开启" Tag="前台窗口进入全屏时开启，退出全屏后恢复。"/>
                 <RadioButton x:Name="OnProgram" Style="{StaticResource TriggerChoice}" Content="指定程序运行时开启" Tag="任一指定程序运行时开启，全部关闭后恢复。"/>
                 <StackPanel x:Name="ProgramEditor" Visibility="Collapsed">
@@ -346,8 +414,8 @@
                 <TextBlock Style="{StaticResource Detail}" Text="外观里填写 100% 时的像素宽高。点色号或彩色 ＋ 自选颜色。磨砂强度为 0 时显示实时背景。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="游戏模式"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点手柄暂停悬停，单击托盘图标仍可打开面板。可按全屏或指定程序自动开启，再点手柄取消本次触发。"/>
-                <TextBlock Style="{StaticResource Topic}" Text="托盘菜单与开机自启"/>
-                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标，勾选「开机自启」后登录时自动驻留托盘。也可调整悬停时间、切换神奇效果或退出。"/>
+                <TextBlock Style="{StaticResource Topic}" Text="托盘菜单与常规设置"/>
+                <TextBlock Style="{StaticResource Detail}" Text="右键托盘图标可连续调整悬停时间、神奇效果、游戏模式和开机自启。点菜单外或按 Esc 收起。也可在「设置 → 常规」中一起修改后保存。"/>
             </StackPanel>
             </Grid>
             </ScrollViewer>

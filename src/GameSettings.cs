@@ -18,8 +18,6 @@ namespace FloatDesk
 
         void SetupGame(GameOptions initial)
         {
-            Get<RadioButton>("AppearanceTab").Checked += delegate { SelectSection(false); };
-            Get<RadioButton>("GameTab").Checked += delegate { SelectSection(true); };
             Get<RadioButton>("ManualOnly").Checked += delegate { SelectTrigger(GameTrigger.Off); };
             Get<RadioButton>("OnFullscreen").Checked += delegate { SelectTrigger(GameTrigger.Fullscreen); };
             Get<RadioButton>("OnProgram").Checked += delegate { SelectTrigger(GameTrigger.Programs); };
@@ -37,13 +35,6 @@ namespace FloatDesk
             };
             input.TextChanged += delegate { ValidateSettings(); };
             SetGame(initial.Copy());
-        }
-
-        void SelectSection(bool game)
-        {
-            Get<StackPanel>("Editor").Visibility = game ? Visibility.Collapsed : Visibility.Visible;
-            Get<StackPanel>("GameEditor").Visibility = game ? Visibility.Visible : Visibility.Collapsed;
-            Get<ScrollViewer>("Body").ScrollToTop();
         }
 
         void SetGame(GameOptions options)

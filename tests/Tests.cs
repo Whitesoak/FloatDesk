@@ -49,6 +49,12 @@ namespace FloatDesk
             try
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                if (args.Contains("--tray-menu"))
+                {
+                    TrayMenuTests();
+                    app.Shutdown();
+                    return 0;
+                }
                 CheckGeometry();
                 CheckLoginStartup();
                 Storage();
@@ -245,6 +251,7 @@ namespace FloatDesk
 
         static void Smoke(Library library)
         {
+            TrayMenuTests();
             var window = new Launcher(library, false);
             var desk = Desktop.At(new Pixel(0,0));
             var cursor = new Pixel(desk.Screen.Right-80, desk.Screen.Bottom-1);

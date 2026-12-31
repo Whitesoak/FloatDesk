@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -27,6 +27,8 @@ namespace FloatDesk
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Forms.NotifyIcon tray;
+        readonly LoginStartup startup;
+        internal Forms.ContextMenuStrip TrayMenu { get { return tray.ContextMenuStrip; } }
         readonly GameMode game = new GameMode();
         readonly UpdateMonitor updates;
         readonly Forms.ToolStripMenuItem gameItem = new Forms.ToolStripMenuItem("游戏模式（暂停悬停）");
@@ -68,9 +70,10 @@ namespace FloatDesk
             }
         }
 
-        internal Launcher(Library library, bool watch = true)
+        internal Launcher(Library library, bool watch = true, LoginStartup startup = null)
         {
             this.library = library;
+            this.startup = startup ?? new LoginStartup(Assembly.GetExecutingAssembly().Location);
             Title = "FloatDesk";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -107,6 +110,7 @@ namespace FloatDesk
                 timer.Stop();
                 if (updates != null) updates.Stop();
                 tray.Visible = false;
+                tray.ContextMenuStrip.Dispose();
                 tray.Dispose();
             };
         }
@@ -119,11 +123,13 @@ namespace FloatDesk
                 Position();
         }
 
-        void ShowHelp()
+        void ShowHelp() { ShowHelp(this); }
+
+        void ShowHelp(Window owner)
         {
             if (active == null) return;
             if (genie.Moving) genie.CompleteOpen();
-            var help = new SettingsWindow(active, updates: updates) { Owner = this };
+            var help = new SettingsWindow(active, updates: updates) { Owner = owner };
             help.Locate(active);
             help.ShowDialog();
             left = -1;
@@ -143,16 +149,36 @@ namespace FloatDesk
                 finally { Show(); Position(); }
             }
             int first = shelf.FirstVisible;
-            var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first), library.Game) { Owner = this };
+            var initial = new GeneralSettings {
+                Delay = library.Delay, Animate = library.Animate, GameActive = game.Active, Automatic = game.Automatic
+            };
+            try { initial.Startup = startup.Enabled; }
+            catch (Exception) { initial.Startup = null; }
+            var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first),
+                library.Game, general: initial) { Owner = this };
+            settings.AddFiles = delegate {
+                int before = library.Items.Count;
+                shelf.Browse(settings);
+                if (library.Items.Count != before) first = shelf.FirstVisible;
+            };
+            settings.OpenHelp = () => ShowHelp(settings);
             settings.Locate(active);
             try
             {
                 if (settings.ShowDialog() == true)
                 {
-                    library.SetSettings(settings.Result,settings.GameResult);
+                    var next = settings.GeneralResult;
+                    // A tray click or automatic trigger may have changed the live state
+                    // while the editor was open. Apply only edited general preferences.
+                    library.SetSettings(settings.Result, settings.GameResult,
+                        next.Delay == initial.Delay ? library.Delay : next.Delay,
+                        next.Animate == initial.Animate ? library.Animate : next.Animate);
                     game.Configure(library.Game);
                     RefreshGame(true);
+                    if (next.GameActive != initial.GameActive && next.GameActive != game.Active) ToggleGame();
+                    if (next.Startup.HasValue && next.Startup != initial.Startup) ChangeStartup(next.Startup.Value);
                 }
+                else if (settings.ExitRequested) Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
             }
             finally
             {
@@ -177,35 +203,53 @@ namespace FloatDesk
         Forms.NotifyIcon CreateTray()
         {
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("打开 FloatDesk", null, (s,e) => Reveal());
-            menu.Items.Add("添加应用或文件…", null, (s,e) => { Reveal(); shelf.Browse(); });
-            menu.Items.Add("设置…", null, (s,e) => { Reveal(); shelf.Dialog(Configure); });
-            menu.Items.Add("使用帮助", null, (s,e) => { Reveal(); shelf.Dialog(ShowHelp); });
+            // Only preference changes stay open. Commands dismiss the menu before
+            // opening a modal window, and Esc and outside clicks remain native.
+            menu.Closing += (s,e) => {
+                if (e.CloseReason == Forms.ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            };
+            Action<string,Action> command = (label,run) => menu.Items.Add(label, null, delegate {
+                menu.Close();
+                run();
+            });
+            command("打开 FloatDesk", Reveal);
+            command("添加应用或文件…", delegate { Reveal(); shelf.Browse(); });
+            command("设置…", delegate { Reveal(); shelf.Dialog(Configure); });
+            command("使用帮助", delegate { Reveal(); shelf.Dialog(ShowHelp); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             gameItem.Click += delegate { ToggleGame(); };
             menu.Items.Add(gameItem);
-            var animate = new Forms.ToolStripMenuItem("神奇效果") { Checked = library.Animate };
+            var animate = new Forms.ToolStripMenuItem("神奇效果");
             animate.Click += delegate {
                 shelf.Try(() => library.Preferences(library.Delay, !library.Animate));
                 animate.Checked = library.Animate;
             };
             menu.Items.Add(animate);
             var delays = new Forms.ToolStripMenuItem("悬停时间");
-            foreach (int ms in new[] { 0, 150, 300, 500 })
+            // Stop WinForms from dismissing the entire menu chain. Close just the
+            // delay list once this click has finished so outside clicks still work.
+            delays.DropDown.Closing += (s,e) => {
+                if (e.CloseReason != Forms.ToolStripDropDownCloseReason.ItemClicked) return;
+                e.Cancel = true;
+                Dispatcher.BeginInvoke(new Action(delays.HideDropDown));
+            };
+            Action refreshDelays = delegate {
+                foreach (Forms.ToolStripMenuItem option in delays.DropDownItems)
+                    option.Checked = library.Delay == (int)option.Tag;
+            };
+            foreach (int ms in GeneralSettings.Delays)
             {
-                var item = new Forms.ToolStripMenuItem(ms == 0 ? "立即" : ms + " 毫秒") { Tag = ms, Checked = library.Delay == ms };
+                var item = new Forms.ToolStripMenuItem(GeneralSettings.DelayLabel(ms)) { Tag = ms };
                 item.Click += delegate {
                     shelf.Try(() => library.Preferences(ms, library.Animate));
-                    foreach (Forms.ToolStripMenuItem option in delays.DropDownItems)
-                        option.Checked = library.Delay == (int)option.Tag;
+                    refreshDelays();
                 };
                 delays.DropDownItems.Add(item);
             }
             menu.Items.Add(delays);
             string executable = Assembly.GetExecutingAssembly().Location;
-            var startup = new LoginStartup(executable);
             var startupItem = new Forms.ToolStripMenuItem("开机自启");
-            menu.Opening += delegate {
+            Action refreshStartup = delegate {
                 try
                 {
                     startupItem.Checked = startup.Enabled;
@@ -218,20 +262,30 @@ namespace FloatDesk
                     startupItem.ToolTipText = "无法读取启动项：" + error.Message;
                 }
             };
+            menu.Opening += delegate {
+                animate.Checked = library.Animate;
+                refreshDelays();
+                refreshStartup();
+            };
             startupItem.Click += delegate {
-                shelf.Try(() => startup.SetEnabled(!startupItem.Checked, () =>
-                    MessageBox.Show(this, "已有其他名为 FloatDesk 的启动项。要改用当前程序吗？\n\n" +
-                        executable, "开机自启", MessageBoxButton.YesNo,
-                        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes));
+                shelf.Try(() => ChangeStartup(!startupItem.Checked));
+                refreshStartup();
             };
             menu.Items.Add(startupItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("退出 FloatDesk", null, (s,e) => Application.Current.Shutdown());
+            command("退出 FloatDesk", () => Application.Current.Shutdown());
             var icon = new Forms.NotifyIcon {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(executable),
                 Text = "FloatDesk  ·  悬停在日期下沿打开", ContextMenuStrip = menu, Visible = true };
             icon.MouseClick += (s,e) => { if (e.Button == Forms.MouseButtons.Left) Reveal(); };
             return icon;
+        }
+
+        void ChangeStartup(bool enabled)
+        {
+            startup.SetEnabled(enabled, () => MessageBox.Show(this,
+                "已有其他名为 FloatDesk 的启动项。要改用当前程序吗？\n\n" + Assembly.GetExecutingAssembly().Location,
+                "开机自启", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
         }
 
         void ToggleGame()
