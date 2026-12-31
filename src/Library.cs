@@ -61,6 +61,7 @@ namespace FloatDesk
         public bool Animate = true;
         public Appearance Style = new Appearance();
         public GameOptions Game = new GameOptions();
+        public PositionOptions Position = new PositionOptions();
         private string root;
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(Library));
         private string Config { get { return Path.Combine(root, "library.xml"); } }
@@ -82,6 +83,8 @@ namespace FloatDesk
             data.Style.Normalize();
             if (data.Game == null) data.Game = new GameOptions();
             data.Game.Normalize();
+            if (data.Position == null) data.Position = new PositionOptions();
+            data.Position.Normalize();
             return data;
         }
 
@@ -115,16 +118,20 @@ namespace FloatDesk
             SetSettings(next, Game);
         }
 
-        public void SetSettings(Appearance next, GameOptions game, int? delay = null, bool? animate = null)
+        public void SetSettings(Appearance next, GameOptions game, int? delay = null, bool? animate = null,
+            PositionOptions position = null)
         {
             Appearance previous = Style;
             var previousGame = Game;
+            var previousPosition = Position;
             int previousDelay = Delay;
             bool previousAnimation = Animate;
             Style = next.Copy();
             Style.Normalize();
             Game = game.Copy();
             Game.Normalize();
+            Position = (position ?? Position).Copy();
+            Position.Normalize();
             Delay = Math.Max(0, Math.Min(1500, delay ?? Delay));
             Animate = animate ?? Animate;
             try { Save(); }
@@ -132,6 +139,7 @@ namespace FloatDesk
             {
                 Style = previous;
                 Game = previousGame;
+                Position = previousPosition;
                 Delay = previousDelay;
                 Animate = previousAnimation;
                 throw;

@@ -7,7 +7,7 @@
         <Style x:Key="Section" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Padding" Value="9,0"/>
             <Setter Property="Foreground" Value="#BECEE6"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -255,6 +255,7 @@
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="AppearanceTab" Style="{StaticResource Section}" Content="外观" IsChecked="True"/>
                         <RadioButton x:Name="GeneralTab" Style="{StaticResource Section}" Content="常规"/>
+                        <RadioButton x:Name="PositionTab" Style="{StaticResource Section}" Content="位置"/>
                         <RadioButton x:Name="GameTab" Style="{StaticResource Section}" Content="游戏模式"/>
                     </StackPanel>
                 </Border>
@@ -332,7 +333,7 @@
                     <TextBlock FontWeight="SemiBold" Text="悬停时间"/>
                     <TextBlock x:Name="DelayLabel" Style="{StaticResource ValueLabel}"/>
                 </Grid>
-                <TextBlock Foreground="#BCCCE1" FontSize="12" Margin="0,4,0,0" Text="鼠标移到日期下沿或屏幕右下角后，等待多久展开"/>
+                <TextBlock Foreground="#BCCCE1" FontSize="12" Margin="0,4,0,0" Text="鼠标移到触发区域后，等待多久展开面板"/>
                 <Border Background="#151D2C" CornerRadius="10" Padding="3" Margin="0,8,0,12">
                     <UniformGrid x:Name="DelayOptions" Rows="1" Height="31"/>
                 </Border>
@@ -351,6 +352,41 @@
                     <Button x:Name="GeneralHelp" Content="使用帮助" Background="#14FFFFFF" Margin="4" Height="33"/>
                     <Button x:Name="GeneralExit" Content="退出 FloatDesk" Foreground="#FFBDB6" Background="#14FFFFFF" Margin="4"/>
                 </UniformGrid>
+            </StackPanel>
+            <StackPanel x:Name="PositionEditor" Visibility="Collapsed">
+                <Grid>
+                    <TextBlock FontWeight="SemiBold" Text="拖动虚影调整位置"/>
+                    <TextBlock x:Name="ScreenSize" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#BCCCE1" FontSize="12"/>
+                </Grid>
+                <Border Background="#131D30" BorderBrush="#526782" BorderThickness="1" CornerRadius="10" Padding="5" Margin="0,10,0,12">
+                    <Grid x:Name="PositionPreview" Height="184" ClipToBounds="True"/>
+                </Border>
+                <Border Background="#0CFFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="11" Padding="12,9">
+                    <DockPanel>
+                        <Button x:Name="PickTrigger" DockPanel.Dock="Right" VerticalAlignment="Center" Background="#1593F1DD"
+                                Foreground="{StaticResource Mint}" Content="桌面定位" Padding="12,7" AutomationProperties.Name="在桌面定位触发区域"/>
+                        <Border Background="#4893F1DD" BorderBrush="{StaticResource Mint}" BorderThickness="1.5" Width="18" Height="9"
+                                CornerRadius="5" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                        <StackPanel>
+                            <TextBlock FontWeight="SemiBold" Foreground="{StaticResource Mint}" Text="触发区域"/>
+                            <TextBlock x:Name="TriggerLocation" Foreground="#BCCCE1" FontSize="12" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Background="#0CFFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="11" Padding="12,9" Margin="0,8,0,12">
+                    <DockPanel>
+                        <Button x:Name="PickPanel" DockPanel.Dock="Right" VerticalAlignment="Center" Background="#1F93B3FF"
+                                Foreground="#C0D4FF" Content="桌面定位" Padding="12,7" AutomationProperties.Name="在桌面定位面板停靠位置"/>
+                        <Border Background="#498DB0FF" BorderBrush="#C0D4FF" BorderThickness="1.5" Width="18" Height="16"
+                                CornerRadius="4" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                        <StackPanel>
+                            <TextBlock FontWeight="SemiBold" Foreground="#C0D4FF" Text="面板停靠位置"/>
+                            <TextBlock x:Name="PanelLocation" Foreground="#BCCCE1" FontSize="12" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock TextWrapping="Wrap" Foreground="#BCCCE1" FontSize="12" LineHeight="19"
+                           Text="悬停在绿色区域，面板会在蓝色位置展开。&#10;点「桌面定位」可在实际屏幕上拖动，保存后生效。"/>
             </StackPanel>
             <StackPanel x:Name="GameEditor" Visibility="Collapsed">
                 <TextBlock FontWeight="SemiBold" Margin="0,0,0,9" Text="游戏模式自动检测"/>
@@ -375,7 +411,7 @@
                     <StackPanel x:Name="ProgramList" Margin="0,4,0,0"/>
                 </StackPanel>
                 <Border Background="#20FFFFFF" Height="1" Margin="0,10,0,9"/>
-                <TextBlock Style="{StaticResource Detail}" Text="手柄亮起时，右下角悬停失效。单击托盘图标仍可打开面板，再点手柄即可关闭游戏模式。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="手柄亮起时，暂停悬停唤出。单击托盘图标仍可打开面板，再点手柄即可关闭游戏模式。"/>
             </StackPanel>
             <StackPanel x:Name="HelpBody" Visibility="Collapsed">
                 <Border CornerRadius="12" Background="#142BDEBA" BorderBrush="#4993F1DD" BorderThickness="1"
@@ -401,9 +437,9 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource Topic}" Text="展开与收起"/>
-                <TextBlock Style="{StaticResource Detail}" Text="悬停日期下沿或屏幕右下角展开。移出面板、按 Esc 或点 − 收起。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="默认悬停日期下沿或右下角展开。到「设置 → 位置」拖动绿色触发区域和蓝色面板虚影。移出面板、按 Esc 或点 − 收起。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="添加与打开"/>
-                <TextBlock Style="{StaticResource Detail}" Text="点 ＋ 多选文件，或拖着快捷方式、应用、文件或文件夹到日期下沿，展开后放入。单击图标打开。"/>
+                <TextBlock Style="{StaticResource Detail}" Text="点 ＋ 多选文件，或拖着快捷方式、应用、文件或文件夹到触发区域，展开后放入。单击图标打开。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="历史记录"/>
                 <TextBlock Style="{StaticResource Detail}" Text="点齿轮右侧的时钟查看最近打开的本地文件和文件夹。随外观网格显示一页，再点一次返回。"/>
                 <TextBlock Style="{StaticResource Topic}" Text="拖动排序与右键管理"/>

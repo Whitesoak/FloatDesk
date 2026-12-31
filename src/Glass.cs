@@ -70,11 +70,12 @@ namespace FloatDesk
 
         // Sample only the area under the card, before the layered window appears.
         // No continuous screen reads or disk cache. Release the image on Hide.
-        public void Capture(Desktop desk)
+        public void Capture(Desktop desk, PositionOptions position)
         {
             int w = desk.Px(face.Width - 32), h = desk.Px(face.Height - 32);
-            int x = desk.Work.Right - desk.Px(16) - w;
-            int y = desk.Work.Bottom - desk.Px(16) - h;
+            Box panel = position.Panel(desk,face.Width,face.Height);
+            int x = panel.Left + desk.Px(16);
+            int y = panel.Top + desk.Px(16);
             try
             {
                 using (var bitmap = new Drawing.Bitmap(w,h,Imaging.PixelFormat.Format32bppRgb))

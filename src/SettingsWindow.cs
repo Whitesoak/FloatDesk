@@ -35,7 +35,8 @@ namespace FloatDesk
         const int DialogWidth = 396, DialogHeight = 586, HelpHeight = 666;
 
         public SettingsWindow(Desktop desk, Appearance initial = null, Action<Appearance> preview = null,
-            GameOptions game = null, UpdateMonitor updates = null, GeneralSettings general = null)
+            GameOptions game = null, UpdateMonitor updates = null, GeneralSettings general = null,
+            PositionOptions position = null)
         {
             this.desk = desk;
             this.preview = preview;
@@ -93,12 +94,18 @@ namespace FloatDesk
             hex.Click += delegate { Pick(); };
             Get<RadioButton>("AppearanceTab").Checked += delegate { SelectSection("Editor"); };
             Get<RadioButton>("GeneralTab").Checked += delegate { SelectSection("GeneralEditor"); };
+            Get<RadioButton>("PositionTab").Checked += delegate {
+                SelectSection("PositionEditor");
+                RefreshPosition();
+            };
             Get<RadioButton>("GameTab").Checked += delegate { SelectSection("GameEditor"); };
             SetupGeneral(general ?? new GeneralSettings());
+            SetupPosition(position ?? new PositionOptions());
             SetupGame(game ?? new GameOptions());
             Get<Button>("Reset").Click += delegate {
                 if (Get<RadioButton>("GameTab").IsChecked == true) SetGame(new GameOptions());
                 else if (Get<RadioButton>("GeneralTab").IsChecked == true) SetGeneral(new GeneralSettings());
+                else if (Get<RadioButton>("PositionTab").IsChecked == true) SetPosition(new PositionOptions());
                 else Set(new Appearance());
             };
             Get<Button>("Cancel").Click += delegate { Close(); };
@@ -116,7 +123,7 @@ namespace FloatDesk
 
         void SelectSection(string name)
         {
-            foreach (string section in new[] { "Editor", "GeneralEditor", "GameEditor" })
+            foreach (string section in new[] { "Editor", "GeneralEditor", "PositionEditor", "GameEditor" })
                 Get<StackPanel>(section).Visibility = section == name ? Visibility.Visible : Visibility.Collapsed;
             Get<ScrollViewer>("Body").ScrollToTop();
         }
@@ -126,9 +133,14 @@ namespace FloatDesk
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             double height = Math.Min(Height,desk.Work.Height/desk.Scale);
             double width = Math.Min(DialogWidth,desk.Work.Width/desk.Scale);
-            int panel = Owner == null ? desk.Px(424) : desk.Px(Owner.Width);
-            int x = Math.Max(desk.Work.Left, desk.Work.Right - desk.Px(width) - panel);
-            int y = Math.Max(desk.Work.Top, desk.Work.Bottom - desk.Px(height+4));
+            Box bounds;
+            if (Owner == null || !Desktop.GetWindowRect(new WindowInteropHelper(Owner).Handle,out bounds))
+                bounds = new Box { Left = desk.Work.Right-desk.Px(424), Right = desk.Work.Right, Bottom = desk.Work.Bottom };
+            int x = bounds.Left - desk.Px(width);
+            if (x < desk.Work.Left && desk.Work.Right-bounds.Right > bounds.Left-desk.Work.Left)
+                x = bounds.Right;
+            x = Math.Max(desk.Work.Left,Math.Min(x,desk.Work.Right-desk.Px(width)));
+            int y = Math.Max(desk.Work.Top, Math.Min(bounds.Bottom,desk.Work.Bottom)-desk.Px(height+4));
             Desktop.Move(hwnd,x,y,desk.Px(width),desk.Px(height));
             Width = width;
             Height = height;

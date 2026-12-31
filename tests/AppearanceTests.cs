@@ -167,6 +167,25 @@ namespace FloatDesk
             var defaults = settings.GeneralResult;
             Check(defaults.Delay == 150 && defaults.Startup == false && defaults.Animate && !defaults.GameActive,
                 "general reset restores tray defaults");
+            ((RadioButton)grid.FindName("PositionTab")).IsChecked = true;
+            grid.Measure(new Size(settings.Width,settings.Height));
+            grid.Arrange(new Rect(0,0,settings.Width,settings.Height));
+            var map = (PositionMap)((Grid)grid.FindName("PositionPreview")).Children[0];
+            map.Options.TriggerX = .09;
+            map.Options.TriggerY = .52;
+            map.Options.PanelX = .34;
+            map.Options.PanelY = .39;
+            map.Changed();
+            saveScene("position");
+            Check(((ScrollViewer)grid.FindName("Body")).ScrollableHeight < 1,
+                "position preview and both desktop pickers fit without scrolling");
+            ((RadioButton)grid.FindName("GeneralTab")).IsChecked = true;
+            Press(grid,"Reset");
+            ((RadioButton)grid.FindName("PositionTab")).IsChecked = true;
+            Check(settings.PositionResult.TriggerX == .09 && settings.PositionResult.PanelY == .39,
+                "general reset keeps position draft");
+            Press(grid,"Reset");
+            Check(settings.PositionResult.IsDefault,"position reset restores clock and bottom right");
             GameEditor(settings);
             shelf.ShowGameMode(true,true);
             saveScene("game");

@@ -41,12 +41,20 @@ namespace FloatDesk
 
         public int Px(double dip) { return (int)Math.Round(dip * Scale); }
 
+        internal Box DateArea
+        {
+            get { var area = Clock; area.Top += Clock.Height / 2; return area; }
+        }
+
+        internal Box CornerArea
+        {
+            get { return new Box { Left=Screen.Right-Px(155), Top=Screen.Bottom-Px(10),
+                Right=Screen.Right, Bottom=Screen.Bottom }; }
+        }
+
         public bool Hot(Pixel p)
         {
-            if (!Screen.Has(p)) return false;
-            // A narrow extension lets the user throw the pointer into the corner.
-            if (p.X >= Screen.Right - Px(155) && p.Y >= Screen.Bottom - Px(10)) return true;
-            return Clock.Has(p) && p.Y >= Clock.Top + Clock.Height / 2;
+            return Screen.Has(p) && (CornerArea.Has(p) || DateArea.Has(p));
         }
 
         public bool NearPanel(Pixel p, double w, double h)
@@ -133,12 +141,6 @@ namespace FloatDesk
         }
 
         // Position in physical pixels on the target monitor. WPF handles WM_DPICHANGED.
-        public void Place(IntPtr hwnd, double width, double height)
-        {
-            int w = Px(width), h = Px(height);
-            Move(hwnd, Work.Right - w, Screen.Bottom - h, w, h);
-        }
-
         internal static void Move(IntPtr hwnd, int x, int y, int w, int h)
         {
             SetWindowPos(hwnd, new IntPtr(-1), x,y,w,h,0x0010);

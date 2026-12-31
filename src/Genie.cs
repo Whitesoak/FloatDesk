@@ -18,7 +18,7 @@ namespace FloatDesk
         readonly ImageBrush texture = new ImageBrush { Stretch = Stretch.Fill };
         readonly Stopwatch elapsed = new Stopwatch();
         readonly Action hidden;
-        double progress, from;
+        double progress, from, viewportHeight;
         Point origin;
         public bool Opening { get; private set; }
         public bool Moving { get { return elapsed.IsRunning; } }
@@ -53,6 +53,7 @@ namespace FloatDesk
         public void Capture(Point start, double scale, double height)
         {
             origin = start;
+            viewportHeight = height;
             double w = face.Width;
             view.Camera = new OrthographicCamera(new Point3D(w / 2, -height / 2, 5),
                 new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), w);
@@ -75,22 +76,50 @@ namespace FloatDesk
 
         public void Frame(double p)
         {
-            // The top edge leads. Successive horizontal slices leave the neck later,
-            // while the lower rim remains attached to the pointer until mid-flight.
-            double top = origin.Y * Math.Pow(1 - p, 2.8);
-            double bottom = origin.Y + (face.Height - origin.Y) * Smooth((p - .27) / .73);
+            // Unfold from the edge facing the trigger. A trigger within the
+            // panel expands in place so the mesh can never fold over itself.
+            double w = face.Width, h = face.Height;
+            double dx = Math.Max(-origin.X,origin.X-w);
+            double dy = Math.Max(-origin.Y,origin.Y-h);
+            bool sideways = dx > dy;
+            bool reverse = sideways ? origin.X < 0 : origin.Y < 0;
+            double length = sideways ? w : h, breadth = sideways ? h : w;
+            double neck = sideways ? origin.Y : origin.X;
+            neck = Math.Max(0,Math.Min(breadth,neck));
+            double start = sideways || reverse ? length : Math.Min(viewportHeight,origin.Y);
+            double top = start * Math.Pow(1 - p, 2.8);
+            double bottom = start + (length - start) * Smooth((p - .27) / .73);
             double stretch = .40 * Math.Sin(Math.PI * p);
-            var points = new Point3DCollection((Columns + 1) * (Rows + 1));
-            for (int row = 0; row <= Rows; row++)
+            Point3DCollection points;
+            if (dx < 0 && dy < 0)
             {
-                double v = (double)row / Rows;
-                double y = top + (bottom - top) * (v + stretch * v * (1 - v));
-                double delay = .46 * Smooth(v);
-                double width = .035 + .965 * Smooth((p - delay) / .54);
-                double left = origin.X * (1 - width);
-                double step = face.Width * width / Columns;
-                for (int col = 0; col <= Columns; col++)
-                    points.Add(new Point3D(left + step * col, -y, 0));
+                points = new Point3DCollection(mesh.TextureCoordinates.Count);
+                double size = Smooth(p);
+                foreach (Point uv in mesh.TextureCoordinates)
+                    points.Add(new Point3D(origin.X*(1-size)+uv.X*w*size,-origin.Y*(1-size)-uv.Y*h*size,0));
+            }
+            else
+            {
+                int slices = sideways ? Columns : Rows;
+                int steps = sideways ? Rows : Columns;
+                var vertices = new Point3D[(Columns+1)*(Rows+1)];
+                for (int i = 0; i <= slices; i++)
+                {
+                    double v = (double)(reverse ? slices-i : i) / slices;
+                    double y = top + (bottom - top) * (v + stretch * v * (1 - v));
+                    if (reverse) y = length-y;
+                    double delay = .46 * Smooth(v);
+                    double width = .035 + .965 * Smooth((p - delay) / .54);
+                    double left = neck * (1 - width);
+                    double step = breadth * width / steps;
+                    for (int j = 0; j <= steps; j++)
+                    {
+                        double x = left + step*j;
+                        if (sideways) vertices[j*(Columns+1)+i] = new Point3D(y,-x,0);
+                        else vertices[i*(Columns+1)+j] = new Point3D(x,-y,0);
+                    }
+                }
+                points = new Point3DCollection(vertices);
             }
             points.Freeze();
             mesh.Positions = points;

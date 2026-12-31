@@ -59,6 +59,7 @@ namespace FloatDesk
                 CheckLoginStartup();
                 Storage();
                 StyleStorage();
+                PositionTests();
                 GameDetection();
                 UpdateTests();
                 HistoryTests();
@@ -336,6 +337,8 @@ namespace FloatDesk
             if (!window.IsVisible) { window.Expand(desk, cursor, true); Pump(460); }
             Picker(window);
             window.Close();
+            PositionDesktop(desk);
+            if (second != null && second.Screen.Left < 0) PositionDesktop(second);
             GameDesktop(desk,cursor,away);
             LinkLaunch(library);
             HistoryLaunch();

@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("FloatDesk")]
 [assembly: AssemblyProduct("FloatDesk")]
-[assembly: AssemblyVersion("1.8.0.0")]
-[assembly: AssemblyFileVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
+[assembly: AssemblyFileVersion("1.9.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace FloatDesk
@@ -37,6 +37,8 @@ namespace FloatDesk
         long refresh, dwell = -1, left = -1, grace;
         bool entered, suppressed, armed;
         Pixel anchor;
+        Box panel;
+        bool draggingToPanel;
 
         [STAThread]
         static void Main(string[] args)
@@ -118,8 +120,7 @@ namespace FloatDesk
         void ApplyStyle(Appearance style, int first)
         {
             shelf.ApplyStyle(style,active,first);
-            if (active != null && (Width != shelf.Face.Width ||
-                Math.Abs(Height - shelf.Face.Height - (active.Screen.Bottom-active.Work.Bottom)/active.Scale) > .01))
+            if (active != null && (Width != shelf.Face.Width || Math.Abs(Height - WindowHeight) > .01))
                 Position();
         }
 
@@ -145,7 +146,7 @@ namespace FloatDesk
                 // The normal reveal skips sampling for clear and solid panels.
                 // Temporarily hide the panel so the editor can preview frost.
                 Hide();
-                try { shelf.Glass.Capture(active); }
+                try { shelf.Glass.Capture(active,library.Position); }
                 finally { Show(); Position(); }
             }
             int first = shelf.FirstVisible;
@@ -154,8 +155,9 @@ namespace FloatDesk
             };
             try { initial.Startup = startup.Enabled; }
             catch (Exception) { initial.Startup = null; }
+            var original = library.Position;
             var settings = new SettingsWindow(active, library.Style, style => ApplyStyle(style,first),
-                library.Game, general: initial) { Owner = this };
+                library.Game, general: initial, position: original) { Owner = this };
             settings.AddFiles = delegate {
                 int before = library.Items.Count;
                 shelf.Browse(settings);
@@ -172,7 +174,7 @@ namespace FloatDesk
                     // while the editor was open. Apply only edited general preferences.
                     library.SetSettings(settings.Result, settings.GameResult,
                         next.Delay == initial.Delay ? library.Delay : next.Delay,
-                        next.Animate == initial.Animate ? library.Animate : next.Animate);
+                        next.Animate == initial.Animate ? library.Animate : next.Animate, settings.PositionResult);
                     game.Configure(library.Game);
                     RefreshGame(true);
                     if (next.GameActive != initial.GameActive && next.GameActive != game.Active) ToggleGame();
@@ -182,9 +184,21 @@ namespace FloatDesk
             }
             finally
             {
+                var saved = library.Position;
+                bool moved = saved.PanelX != original.PanelX || saved.PanelY != original.PanelY;
+                if (moved && library.Style.Frost > 0 && library.Style.Transparency > 0)
+                {
+                    Hide();
+                    try { shelf.Glass.Capture(active,saved); }
+                    finally { Show(); }
+                }
                 ApplyStyle(library.Style,first);
+                Position();
+                anchor = saved.Origin(active);
+                ShowGameState();
+                entered = draggingToPanel = false;
                 left = -1;
-                grace = clock.ElapsedMilliseconds + 850;
+                grace = clock.ElapsedMilliseconds + (moved ? 3000 : 850);
             }
         }
 
@@ -276,7 +290,7 @@ namespace FloatDesk
             command("退出 FloatDesk", () => Application.Current.Shutdown());
             var icon = new Forms.NotifyIcon {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(executable),
-                Text = "FloatDesk  ·  悬停在日期下沿打开", ContextMenuStrip = menu, Visible = true };
+                Text = HoverHint, ContextMenuStrip = menu, Visible = true };
             icon.MouseClick += (s,e) => { if (e.Button == Forms.MouseButtons.Left) Reveal(); };
             return icon;
         }
@@ -302,13 +316,18 @@ namespace FloatDesk
             if (gameItem.Checked != game.Active || wasAutomatic != game.Automatic) ShowGameState();
         }
 
+        string HoverHint
+        {
+            get { return library.Position.AtClock ? "FloatDesk  ·  悬停在日期下沿打开" : "FloatDesk  ·  悬停在自定义区域打开"; }
+        }
+
         void ShowGameState()
         {
             dwell = -1;
             if (game.Active) armed = false;
             gameItem.Checked = game.Active;
             gameItem.Text = game.Automatic ? "游戏模式（本次关闭）" : "游戏模式（暂停悬停）";
-            tray.Text = game.Active ? "FloatDesk  ·  游戏模式，单击打开面板" : "FloatDesk  ·  悬停在日期下沿打开";
+            tray.Text = game.Active ? "FloatDesk  ·  游戏模式，单击打开面板" : HoverHint;
             shelf.ShowGameMode(game.Active,game.Automatic);
         }
 
@@ -328,7 +347,7 @@ namespace FloatDesk
                 refresh = now + 1600;
                 if (current == null) return;
             }
-            bool hot = current.Hot(p);
+            bool hot = library.Position.Hot(current,p);
             if (!hot) { dwell = -1; suppressed = false; }
             if (!IsVisible)
             {
@@ -343,9 +362,9 @@ namespace FloatDesk
                 grace = now + 320;
                 return;
             }
-            bool inside = active.Screen.Has(p) && p.X >= active.Work.Right - active.Px(Width - 13) &&
-                p.X < active.Work.Right - active.Px(13) && p.Y >= active.Work.Bottom - active.Px(shelf.Face.Height - 13) &&
-                p.Y < active.Work.Bottom - active.Px(13);
+            int inset = active.Px(13);
+            bool inside = p.X >= panel.Left + inset && p.X < panel.Right - inset &&
+                p.Y >= panel.Top + inset && p.Y < panel.Bottom - inset;
             if (!genie.Opening)
             {
                 if (armed && !game.Active && (inside || (hot && !suppressed && active.Screen.Has(p))))
@@ -358,14 +377,19 @@ namespace FloatDesk
                 return;
             }
             if (Desktop.GetAsyncKeyState(0x1B) < 0) { Dismiss(true); return; }
-            if (inside) { entered = true; grace = 0; }
-            if (inside || (!game.Active && !entered && active.NearPanel(p, Width, shelf.Face.Height)))
+            if (inside) { entered = true; draggingToPanel = false; grace = 0; }
+            bool custom = !library.Position.IsDefault;
+            bool near = custom ? hot && active.Screen.Has(p) : active.NearPanel(p, Width, shelf.Face.Height);
+            if (inside || (!game.Active && !entered && near))
             {
+                if (custom && !inside) grace = Math.Max(grace,now + 2500);
                 left = -1;
                 return;
             }
             if (left < 0) left = now;
-            bool click = Desktop.GetAsyncKeyState(1) < 0 || Desktop.GetAsyncKeyState(2) < 0;
+            bool down = Desktop.GetAsyncKeyState(1) < 0;
+            if (!down) draggingToPanel = false;
+            bool click = (down && !draggingToPanel) || Desktop.GetAsyncKeyState(2) < 0;
             if ((click && !genie.Moving) || (now >= grace && now - left >= 210)) Dismiss(false);
         }
 
@@ -375,8 +399,7 @@ namespace FloatDesk
             if (!Desktop.GetCursorPos(out p)) p = new Pixel(0,0);
             var desk = Desktop.At(p);
             if (desk == null) return;
-            var origin = new Pixel(desk.Clock.Left + desk.Clock.Width / 2, desk.Screen.Bottom - desk.Px(4));
-            Expand(desk, origin, true);
+            Expand(desk, library.Position.Origin(desk), true);
         }
 
         internal void Expand(Desktop desk, Pixel p, bool manual)
@@ -386,7 +409,8 @@ namespace FloatDesk
             if (!manual && game.Active) return;
             left = dwell = -1;
             entered = false;
-            grace = clock.ElapsedMilliseconds + (manual ? 4000 : 380);
+            draggingToPanel = !manual && !library.Position.IsDefault && Desktop.GetAsyncKeyState(1) < 0;
+            grace = clock.ElapsedMilliseconds + (manual ? 4000 : library.Position.IsDefault ? 380 : 2500);
             if (IsVisible)
             {
                 if (!genie.Opening) Transition(true);
@@ -397,7 +421,7 @@ namespace FloatDesk
             if (library.Style.Frost > 0 && library.Style.Transparency > 0)
             {
                 shelf.Glass.Resize(library.Style,active);
-                shelf.Glass.Capture(active);
+                shelf.Glass.Capture(active,library.Position);
             }
             shelf.ApplyStyle(library.Style,active,shelf.FirstVisible);
             Position();
@@ -406,13 +430,21 @@ namespace FloatDesk
             Transition(true);
         }
 
+        double WindowHeight
+        {
+            // Only the original clock animation needs a transparent taskbar extension.
+            get { return shelf.Face.Height + (library.Position.IsDefault ?
+                (active.Screen.Bottom - active.Work.Bottom) / active.Scale : 0); }
+        }
+
         void Position()
         {
             // A cross-monitor SetWindowPos can write the old monitor's logical
             // dimensions back into Window.Width/Height during WM_DPICHANGED.
             double width = shelf.Face.Width;
-            double height = shelf.Face.Height + (active.Screen.Bottom - active.Work.Bottom) / active.Scale;
-            active.Place(hwnd, width, height);
+            double height = WindowHeight;
+            panel = library.Position.Panel(active,width,shelf.Face.Height);
+            Desktop.Move(hwnd,panel.Left,panel.Top,panel.Width,active.Px(height));
             Width = width;
             Height = height;
             UpdateLayout();
@@ -421,10 +453,12 @@ namespace FloatDesk
         void Transition(bool open)
         {
             left = -1;
-            var origin = new Point(Width - (active.Work.Right - anchor.X) / active.Scale,
-                Height - (active.Screen.Bottom - anchor.Y) / active.Scale);
-            origin.X = Math.Min(Width - 6, Math.Max(6, origin.X));
-            origin.Y = Math.Min(Height, Math.Max(shelf.Face.Height - 8, origin.Y));
+            var origin = new Point((anchor.X - panel.Left) / active.Scale, (anchor.Y - panel.Top) / active.Scale);
+            if (library.Position.IsDefault)
+            {
+                origin.X = Math.Min(Width - 6, Math.Max(6, origin.X));
+                origin.Y = Math.Min(Height, Math.Max(shelf.Face.Height - 8, origin.Y));
+            }
             genie.Play(open, origin, active.Scale, Height, library.Animate && SystemParameters.ClientAreaAnimation);
         }
 
